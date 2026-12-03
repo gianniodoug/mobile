@@ -10,8 +10,13 @@ from typing import Callable
 from robot.robot_config import FL_KP, FL_KI, FL_KD, FR_KP, FR_KI, FR_KD, BR_KP, BR_KI, BR_KD, BL_KP, BL_KI, BL_KD, MAX_ACCUMULATED_ERROR, WHEEL_UPDATING_PERIOD
 from robot.robot_config import WHEEL_PWM_TO_RPM
 from robot.robot_config import (CONTROL_MODE, WHEEL_TAU, SF_XI, SF_OMEGA0, SF_USE_POSE, SF_POSE_TIMEOUT,
-                                SF_MAX_INTEGRAL_CORRECTION, SF_RPM_DEADBAND, WHEEL_RADIUS, LX, LY)
-from robot.state_feedback import StateFeedbackController, MODES, gains_from_poles
+                                SF_MAX_INTEGRAL_CORRECTION, SF_RPM_DEADBAND, WHEEL_RADIUS, LX, LY,
+                                LQ_R, LQ_Q1, LQI_Q1, LQI_Q2)
+from robot.state_feedback import (StateFeedbackController, MODES, MODE_INDEX, gains_from_poles, gains_from_lq,
+                                  gains_from_lqi, poles_of)
+
+# Codage du mode dans AsservParamChange.new_value (commande console « asserv ... »)
+CONTROL_MODES = ("pid", "state", "lq", "lqi")
 from textwrap import dedent
 
 class Control(SteadyNode):
@@ -106,10 +111,20 @@ class Control(SteadyNode):
             self.WheelControl(base_pwm(self.back_left_RPM), BL_KP, BL_KI, BL_KD, self.get_logger()),
         ]
 
-        # init retour d'état modal (voir robot/state_feedback.py et Documentation/asservissement_retour_etat.pdf)
+        # init retours d'état modaux (voir robot/state_feedback.py et Documentation/asservissement_retour_etat.pdf)
+        #   state : placement de pôles + intégrale, lq : LQ sans intégrale, lqi : LQ + intégrale
         self.control_mode = CONTROL_MODE
-        gains = [gains_from_poles(SF_OMEGA0[mode], SF_XI, WHEEL_TAU) for mode in MODES]
-        for mode, (k1, k2) in zip(MODES, gains):
+        self.lq_q1 = dict(LQ_Q1)
+        self.lqi_q1 = dict(LQI_Q1)
+        self.lqi_q2 = dict(LQI_Q2)
+        self.lq_r = {mode: LQ_R for mode in MODES}
+        self.lqi_r = {mode: LQ_R for mode in MODES}
+        gains = {
+            "state": [gains_from_poles(SF_OMEGA0[mode], SF_XI, WHEEL_TAU) for mode in MODES],
+            "lq": [gains_from_lq(self.lq_q1[mode], self.lq_r[mode], WHEEL_TAU) for mode in MODES],
+            "lqi": [gains_from_lqi(self.lqi_q1[mode], self.lqi_q2[mode], self.lqi_r[mode], WHEEL_TAU) for mode in MODES],
+        }
+        for mode, (k1, k2) in zip(MODES, gains["state"]):
             if k1 <= -1:
                 self.get_logger().warn(f"k1 <= -1 for mode {mode} : unstable, increase omega0 (tau={WHEEL_TAU})")
 
@@ -117,17 +132,22 @@ class Control(SteadyNode):
             # Inverse du polynôme P_i, cherché dans la plage réelle de PWM [0, 255]
             return lambda rpm: self.binary_search(rpmfunc, rpm, high=255.0)
 
-        self.state_feedback = StateFeedbackController(
-            k1=[k1 for k1, _ in gains],
-            k2=[k2 for _, k2 in gains],
-            rpm_to_pwm=[rpm_to_pwm(self.front_left_RPM), rpm_to_pwm(self.front_right_RPM),
-                        rpm_to_pwm(self.back_right_RPM), rpm_to_pwm(self.back_left_RPM)],
-            wheel_radius=WHEEL_RADIUS,
-            half_track=LX + LY,
-            use_pose=SF_USE_POSE,
-            max_integral_correction=SF_MAX_INTEGRAL_CORRECTION,
-            rpm_deadband=SF_RPM_DEADBAND,
-        )
+        rpm_to_pwm_list = [rpm_to_pwm(self.front_left_RPM), rpm_to_pwm(self.front_right_RPM),
+                           rpm_to_pwm(self.back_right_RPM), rpm_to_pwm(self.back_left_RPM)]
+        self.state_controllers = {
+            name: StateFeedbackController(
+                k1=[k1 for k1, _ in gains[name]],
+                k2=[k2 for _, k2 in gains[name]],
+                rpm_to_pwm=rpm_to_pwm_list,
+                wheel_radius=WHEEL_RADIUS,
+                half_track=LX + LY,
+                use_pose=SF_USE_POSE,
+                max_integral_correction=SF_MAX_INTEGRAL_CORRECTION,
+                rpm_deadband=SF_RPM_DEADBAND,
+                integral=(name != "lq"),
+            )
+            for name in ("state", "lq", "lqi")
+        }
         self.pose: tuple[float, float, float] | None = None
         self.pose_time = 0.0
         self.last_update_time = time()
@@ -160,7 +180,8 @@ class Control(SteadyNode):
         self.wheelControls[1].overriden_pwm = cmd_msg.front_right_wheel_speed
         self.wheelControls[2].overriden_pwm = cmd_msg.back_right_wheel_speed
         self.wheelControls[3].overriden_pwm = cmd_msg.back_left_wheel_speed
-        self.state_feedback.reset()
+        for ctrl in self.state_controllers.values():
+            ctrl.reset()
 
 
     def encoders_callback(self, msg: RPMs):
@@ -175,17 +196,17 @@ class Control(SteadyNode):
         self.last_update_time = t
 
         overriden = any(wc.overriden_pwm is not None for wc in self.wheelControls)
-        if self.control_mode == "state" and not overriden:
+        if self.control_mode in self.state_controllers and not overriden:
+            sf = self.state_controllers[self.control_mode]
             pose = self.pose if t - self.pose_time < SF_POSE_TIMEOUT else None
-            pwms = self.state_feedback.compute(
+            pwms = sf.compute(
                 n_c=[wc.target_rpm for wc in self.wheelControls],
                 n=[wc.current_rpm for wc in self.wheelControls],
                 dt=dt,
                 pose=pose,
             )
-            sf = self.state_feedback
             self.get_logger().debug(
-                f"z={sf.z.round(1)} z_c={sf.z_c.round(1)} q={sf.q.round(2)} rho={sf.rho.round(1)} "
+                f"[{self.control_mode}] z={sf.z.round(1)} z_c={sf.z_c.round(1)} q={sf.q.round(2)} rho={sf.rho.round(1)} "
                 f"r={sf.r.round(1)} pwm={pwms} pose={sf.using_pose} sat={sf.saturated}"
             )
         else:
@@ -199,11 +220,20 @@ class Control(SteadyNode):
 
         self.pub_wheels.publish(msg)
 
+    def active_state_controller(self) -> StateFeedbackController:
+        """Retour d'état réglé par setk1/setk2 : celui qui est actif, « state » si on est en pid."""
+        return self.state_controllers.get(self.control_mode, self.state_controllers["state"])
+
     def asserv_param_change_callback(self, msg: AsservParamChange):
-        # Changement de correcteur : asserv state / asserv pid
+        # Changement de correcteur : asserv pid | state | lq | lqi (new_value = indice dans CONTROL_MODES)
         if msg.param_id == "mode":
-            self.control_mode = "state" if msg.new_value >= 0.5 else "pid"
-            self.state_feedback.reset()
+            index = int(round(msg.new_value))
+            if not 0 <= index < len(CONTROL_MODES):
+                self.get_logger().error(f"Unknown control mode {msg.new_value}")
+                return
+            self.control_mode = CONTROL_MODES[index]
+            for ctrl in self.state_controllers.values():
+                ctrl.reset()
             for wc in self.wheelControls:
                 wc.accumulated_error = 0.0
                 wc.last_error = 0.0
@@ -211,21 +241,48 @@ class Control(SteadyNode):
             self.get_logger().info(f"Control mode set to {self.control_mode}")
             return
 
-        # Gains du retour d'état : wheel_id contient le mode (x, y, theta, t)
-        if msg.param_id in ("k1", "k2", "omega0"):
-            if msg.wheel_id not in MODES:
-                self.get_logger().error(f"Unknown mode {msg.wheel_id}, use one of {MODES}")
+        # Gains et poids des retours d'état : wheel_id contient le mode (x, y, theta, t)
+        if msg.param_id in ("k1", "k2", "omega0", "q1", "q2", "r"):
+            mode = msg.wheel_id
+            if mode not in MODES:
+                self.get_logger().error(f"Unknown mode {mode}, use one of {MODES}")
                 return
             if msg.param_id == "k1":
-                self.state_feedback.set_gain(msg.wheel_id, k1=msg.new_value)
+                ctrl = self.active_state_controller()
+                ctrl.set_gain(mode, k1=msg.new_value)
             elif msg.param_id == "k2":
-                self.state_feedback.set_gain(msg.wheel_id, k2=msg.new_value)
-            else:
+                ctrl = self.active_state_controller()
+                if not ctrl.integral:
+                    self.get_logger().error("k2 has no effect in lq mode (no integral), use asserv lqi")
+                    return
+                ctrl.set_gain(mode, k2=msg.new_value)
+            elif msg.param_id == "omega0":
+                ctrl = self.state_controllers["state"]
                 k1, k2 = gains_from_poles(msg.new_value, SF_XI, WHEEL_TAU)
-                self.state_feedback.set_gain(msg.wheel_id, k1=k1, k2=k2)
+                ctrl.set_gain(mode, k1=k1, k2=k2)
+            else:
+                if self.control_mode not in ("lq", "lqi"):
+                    self.get_logger().error("setq1/setq2/setr act on the lq or lqi controller : use asserv lq or asserv lqi first")
+                    return
+                if msg.new_value < 0 or (msg.param_id == "r" and msg.new_value == 0):
+                    self.get_logger().error("LQ weights must be q1, q2 >= 0 and r > 0")
+                    return
+                if self.control_mode == "lq":
+                    if msg.param_id == "q2":
+                        self.get_logger().error("q2 has no effect in lq mode (no integral), use asserv lqi")
+                        return
+                    {"q1": self.lq_q1, "r": self.lq_r}[msg.param_id][mode] = msg.new_value
+                    k1, k2 = gains_from_lq(self.lq_q1[mode], self.lq_r[mode], WHEEL_TAU)
+                else:
+                    {"q1": self.lqi_q1, "q2": self.lqi_q2, "r": self.lqi_r}[msg.param_id][mode] = msg.new_value
+                    k1, k2 = gains_from_lqi(self.lqi_q1[mode], self.lqi_q2[mode], self.lqi_r[mode], WHEEL_TAU)
+                ctrl = self.state_controllers[self.control_mode]
+                ctrl.set_gain(mode, k1=k1, k2=k2)
+            i = MODE_INDEX[mode]
+            poles = poles_of(ctrl.k1[i], ctrl.k2[i], WHEEL_TAU)
             self.get_logger().info(
-                f"Set {msg.param_id} of mode {msg.wheel_id} to {msg.new_value} "
-                f"(k1={self.state_feedback.k1.round(3)}, k2={self.state_feedback.k2.round(3)})"
+                f"Set {msg.param_id} of mode {mode} to {msg.new_value} : k1={ctrl.k1.round(3)}, k2={ctrl.k2.round(3)}, "
+                f"poles of {mode} = {np.round(poles, 2)}"
             )
             return
 
@@ -240,6 +297,7 @@ class Control(SteadyNode):
         self.get_logger().info(f"Set {msg.param_id} of wheel {msg.wheel_id} to {msg.new_value}")
 
     def pid_print_request(self, request: Empty):
+        sc = self.state_controllers
         msg = String()
         msg.data = dedent(f"""
             pid values :
@@ -248,8 +306,10 @@ class Control(SteadyNode):
             Back Right : kp={self.wheelControls[2].kp}, ki={self.wheelControls[2].ki}, kd={self.wheelControls[2].kd}
             Back Left : kp={self.wheelControls[3].kp}, ki={self.wheelControls[3].ki}, kd={self.wheelControls[3].kd}
             Control mode : {self.control_mode}
-            State feedback (modes {", ".join(MODES)}) :
-            k1={self.state_feedback.k1.round(3)}, k2={self.state_feedback.k2.round(3)}
+            State feedback gains (modes {", ".join(MODES)}) :
+            state : k1={sc["state"].k1.round(3)}, k2={sc["state"].k2.round(3)}
+            lq    : k1={sc["lq"].k1.round(3)}  (q1={[self.lq_q1[m] for m in MODES]}, r={[self.lq_r[m] for m in MODES]})
+            lqi   : k1={sc["lqi"].k1.round(3)}, k2={sc["lqi"].k2.round(3)}  (q1={[self.lqi_q1[m] for m in MODES]}, q2={[self.lqi_q2[m] for m in MODES]}, r={[self.lqi_r[m] for m in MODES]})
         """)
         self.get_logger().info(msg.data)
         self.pub_pid_print.publish(msg)

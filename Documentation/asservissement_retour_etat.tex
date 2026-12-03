@@ -20,6 +20,7 @@
 % Unités sans siunitx
 \newcommand{\SI}[2]{\ensuremath{#1\,\mathrm{#2}}}
 \newcommand{\si}[1]{\ensuremath{\mathrm{#1}}}
+\newcommand{\SIrange}[3]{\ensuremath{#1\text{ à }#2\,\mathrm{#3}}}
 
 \newcommand{\vect}[1]{\boldsymbol{#1}}
 \newcommand{\T}{\mathsf{T}}
@@ -69,6 +70,8 @@ v_0 & vitesse d'avance nominale & m/s\\
 \tau & constante de temps d'une roue & s\\
 k_{1,j},\ k_{2,j},\ m_j & gains du mode $j$ & --, \si{s^{-1}}, --\\
 \omega_0,\ \xi & pulsation propre et amortissement imposés & rad/s, --\\
+Q_{1,j},\ Q_{2,j},\ R_j & poids du critère LQ / LQI du mode $j$ & --\\
+e_j,\ \tilde\rho_j & écarts $z_j-z_{c,j}$ et $\rho_j-z_{c,j}$ (LQ, LQI) & RPM\\
 \Delta t,\ h & période d'échantillonnage, fenêtre de la moyenne encodeurs & s\\
 \bottomrule
 \end{tabular}
@@ -255,7 +258,7 @@ L'inversibilité de $\Tm$ suffirait pour ce point. L'orthogonalité garantit en 
 \item \textbf{Même échelle pour tous les modes.}
 $\|\vect z\|=\|\vect n\|$ et $\|\vect\rho\|=\|\vect r\|$.
 Une correction de \SI{10}{RPM} sur un mode se traduit par $\pm\SI{5}{RPM}$ sur chaque roue, quel que soit le mode.
-Les gains et les poids LQ des différents modes sont donc comparables.
+Les gains des différents modes sont donc comparables.
 De même, un bruit de mesure de variance $\sigma^2$ sur chaque roue (indépendant d'une roue à l'autre) donne un bruit de même variance $\sigma^2$ sur chaque mode : $\Tm(\sigma^2\vect I)\Tm^\T=\sigma^2\vect I$.
 
 \item \textbf{Intérêt de régler les modes séparément.}
@@ -267,26 +270,71 @@ Le gain apporté par l'approche d'état vient donc du fait de donner des gains \
 %==================================================================
 \section{Caractéristique PWM $\rightarrow$ RPM et linéarisation}\label{sec:lin}
 
-\texttt{wheelBenchmark.cpp} augmente la PWM de 40 à 254 par pas de 2.
-À chaque pas, il attend \SI{0{,}5}{s} puis mesure la vitesse pendant \SI{1}{s}.
-Une régression donne, pour chaque roue, un polynôme $n_i=P_i(u_i)$ (\texttt{control.py}), par exemple :
-\begin{equation}
-P_{FL}(u)=2{,}543\cdot10^{-5}u^3-0{,}01625\,u^2+3{,}696\,u-136{,}4 .
-\end{equation}
-Le gain local $G_i=\mathrm dP_i/\mathrm du$ varie fortement d'un point de fonctionnement à l'autre :
+\subsection{Mesure}
+
+La commande \texttt{ros2 run robot wheel\_benchmark} (robot sur cales) envoie la même PWM aux quatre roues,
+de 40 à 254 par pas de 2. À chaque palier, elle attend \SI{0{,}5}{s} puis moyenne \texttt{/robot/encoders} pendant \SI{1}{s}.
+Pour chaque roue, on obtient environ 108 couples $(u_k,n_k)$.
+
+\subsection{Ajustement}
+
+Pour chaque roue et chaque degré $d=1,\dots,5$, on ajuste par moindres carrés un polynôme $n_i=P_i(u_i)$
+sur les seuls points où la roue tourne ($n_k>\SI{5}{RPM}$).
+On calcule l'erreur résiduelle (RMSE), l'erreur en validation croisée (ajustement sur un point sur deux, test sur les autres),
+et l'on vérifie que $P_i$ est croissant sur la plage mesurée.
+Le degré retenu est le plus petit degré croissant dont l'erreur de validation est à moins de 5\,\% de la meilleure.
+Les coefficients sont ensuite copiés dans \texttt{robot\_config.WHEEL\_PWM\_TO\_RPM}.
+
+\subsection{Dernière mesure}
+
 \begin{center}
-\begin{tabular}{lcccccc}
+\begin{tabular}{l*{5}{c}}
 \toprule
-Roue & Zone morte & $P_i(255)$ & \multicolumn{2}{c}{à \SI{100}{RPM}} & \multicolumn{2}{c}{à \SI{150}{RPM}}\\
-     & (PWM)      & (RPM)      & PWM & $G_i$ & PWM & $G_i$\\
+ & \multicolumn{5}{c}{RMSE / RMSE de validation (RPM) selon le degré}\\
+Roue & 1 & 2 & 3 & 4 & 5\\
 \midrule
-FL & $<45$ & 171 & 103 & 1,15 & 178 & 0,33\\
-FR & $<63$ & 167 & 128 & 0,96 & 218 & 0,39\\
-BR & $<34$ & 171 & 121 & 0,99 & 208 & 0,30\\
-BL & $<43$ & 174 & 103 & 1,13 & 176 & 0,37\\
+FL & 10,70 / 11,06 & 6,95 / 7,51$^{\times}$ & \textbf{5,32 / 5,87} & 5,26 / 5,87 & 4,89 / 5,68\\
+FR & \textbf{15,43 / 15,45} & 15,09 / 15,11 & 13,14 / 13,22$^{\times}$ & 12,84 / 12,95$^{\times}$ & 11,24 / 11,32$^{\times}$\\
+BR & 5,92 / 5,93 & 3,42 / 3,45 & 2,79 / 3,12 & 2,79 / 3,14 & \textbf{1,99 / 2,34}\\
+BL & 8,85 / 8,85 & 3,46 / 3,44 & \textbf{2,55 / 2,98} & 2,51 / 2,99 & 2,26 / 3,02\\
+\bottomrule
+\end{tabular}
+
+\smallskip
+{\small En gras : degré retenu. $^{\times}$ : polynôme non croissant sur la plage mesurée, écarté.}
+\end{center}
+
+Caractéristiques déduites des polynômes retenus :
+\begin{center}
+\begin{tabular}{lccccccc}
+\toprule
+Roue & Degré & Zone morte & $P_i$ au démarrage & $P_i(254)$ & \multicolumn{2}{c}{à \SI{100}{RPM}} & PWM pour\\
+     &       & (PWM)      & (RPM)              & (RPM)      & PWM & $G_i$ & \SI{80}{RPM}\\
+\midrule
+FL & 3 & $<92$  & 47 & 149 & 129 & 0,94 & 112\\
+FR & 1 & $<112$ & 27 & 149 & 200 & 0,83 & 176\\
+BR & 5 & $<102$ & 29 & 156 & 168 & 0,77 & 141\\
+BL & 3 & $<70$  & 31 & 164 & 130 & 0,78 & 108\\
 \bottomrule
 \end{tabular}
 \end{center}
+La zone morte est la première PWM pour laquelle la roue dépasse \SI{5}{RPM}.
+La colonne « $P_i$ au démarrage » est la vitesse prédite à cette PWM.
+$P_i(254)$ est la vitesse maximale mesurée ; le gain local vaut $G_i=\mathrm dP_i/\mathrm du$.
+
+\paragraph{Observations.}
+\begin{itemize}
+\item \textbf{Vitesse maximale d'environ \SIrange{149}{164}{RPM}} (contre environ \SI{170}{RPM} avec les polynômes d'origine).
+  Une consigne de \SI{150}{RPM} sature au moins deux roues. Il faut rester vers \SIrange{80}{100}{RPM} pour garder une marge de correction.
+\item \textbf{Zones mortes élevées (70 à 112 de PWM)}, et un démarrage brusque : une roue passe de l'arrêt à environ \SIrange{30}{47}{RPM}.
+  En dessous de cette vitesse, une roue ne peut pas tourner régulièrement.
+\item \textbf{FR est mal décrite.} Même au degré 5, l'erreur reste supérieure à \SI{11}{RPM}, et seuls les degrés 1 et 2 sont croissants.
+  Ses mesures sont irrégulières, et elle demande beaucoup plus de PWM que les autres (200 pour \SI{100}{RPM}, contre 129 à 168).
+  Il faut vérifier sa mécanique, son moteur et son encodeur.
+\item \textbf{Les erreurs résiduelles (2 à \SI{15}{RPM}) sont bien plus fortes} que la résolution de l'encodeur (environ \SI{1{,}3}{RPM}) :
+  la caractéristique réelle est bruitée ou irrégulière.
+\item Les polynômes ne sont valables qu'entre la zone morte et 254. En dessous, ils extrapolent (valeurs négatives ou incohérentes).
+\end{itemize}
 
 \paragraph{Linéarisation.}
 On envoie $u_i=P_i^{-1}(r_i)$, calculé par dichotomie (\texttt{binary\_search}).
@@ -480,10 +528,165 @@ $y$, $\theta$ & 8 & 0,9 & $-7{,}2\pm3{,}49j$ & $[0{,}44\ \ 6{,}4]$ & 1,44\\
 \end{center}
 Les modes $y$ et $\theta$, qui portent la déviation, sont réglés plus raides que l'avance.
 
+\paragraph{Pourquoi la déviation est portée par $y$ et $\theta$, et non par $x$.}
+Les modes sont exprimés dans le repère du robot : $x$ est la direction d'avance, $y$ le déplacement latéral
+(vers la gauche) et $\theta$ la rotation du robot sur lui-même.
+Avec \texttt{setrpm}, les quatre consignes sont égales, d'où $\vect z_c=(z_{c,x},\,0,\,0,\,0)$ : on demande seulement d'avancer selon $x$.
+Le robot peut quitter sa ligne de deux façons :
+\begin{itemize}
+\item \textbf{il tourne} (erreur sur $\theta$). C'est le défaut principal, car l'écart s'amplifie de lui-même :
+  l'écart latéral $d$ à la ligne (section~\ref{sec:pose}) évolue selon
+  \begin{equation}
+  \dot d=v_x\sin(\theta-\theta_0)+v_y\cos(\theta-\theta_0)\approx v_0\,(\theta-\theta_0)+v_y ,
+  \end{equation}
+  si bien qu'une petite erreur de cap fait croître $d$ tant que le robot avance à la vitesse $v_0$ ;
+\item \textbf{il glisse sur le côté} (erreur sur $y$), sans tourner, ce que permettent les roues mecanum.
+\end{itemize}
+Une erreur sur $x$ ne fait pas quitter la ligne : le robot avance seulement un peu plus vite ou plus lentement,
+et arrive un peu plus tôt ou plus tard au bout de la ligne. Le mode $t$ ne produit aucun mouvement.
+On règle donc $y$ et $\theta$ plus raides, pour corriger rapidement la déviation,
+et $x$ et $t$ plus doux, pour éviter des à-coups inutiles sur les moteurs.
+
 \paragraph{Contrainte liée à la mesure.}
 La moyenne glissante des encodeurs, de fenêtre $h$, introduit un retard d'environ $h/2$.
 Il faut $\omega_0\,h/2\lesssim0{,}4$, d'où $h=\SI{0{,}1}{s}$ publié à \SI{50}{Hz}.
 Avec la configuration actuelle ($h=\SI{0{,}3}{s}$, \SI{10}{Hz}), la simulation donne \SI{52}{\%} de dépassement pour $\omega_0=8$.
+
+%==================================================================
+\section{Commande LQ (sans action intégrale)}\label{sec:lq}
+
+Au lieu d'imposer les pôles, on choisit les gains qui minimisent un critère quadratique (cours, commande LQ).
+On garde le modèle de la section~\ref{sec:modele} : chaque mode est un premier ordre
+$\tau\dot z_j=-z_j+\rho_j$, et les quatre modes sont réglés séparément.
+
+\paragraph{Écarts à l'équilibre.}
+Pour une consigne $z_{c,j}$ constante, l'équilibre du modèle est $z_j=z_{c,j}$, atteint avec $\rho_j=z_{c,j}$.
+On pose $e_j=z_j-z_{c,j}$ et $\tilde\rho_j=\rho_j-z_{c,j}$. Le modèle devient
+\begin{equation}
+\dot e_j=a\,e_j+b\,\tilde\rho_j,\qquad a=-\frac1\tau,\quad b=\frac1\tau .
+\end{equation}
+
+\paragraph{Critère.}
+\begin{equation}
+J_j=\int_0^{\infty}\Big(Q_{1,j}\,e_j^2+R_j\,\tilde\rho_j^{\,2}\Big)\,\mathrm dt,
+\qquad Q_{1,j}\ge0,\ R_j>0 .
+\end{equation}
+$Q_{1,j}$ pénalise l'erreur de vitesse du mode, $R_j$ l'effort de commande. Seul le rapport $Q_{1,j}/R_j$ compte.
+
+\paragraph{Équation de Riccati (scalaire).}
+La commande optimale est $\tilde\rho_j=-k_{1,j}\,e_j$ avec $k_{1,j}=bP/R_j$, où $P>0$ vérifie
+\begin{equation}
+2aP-\frac{b^2}{R_j}P^2+Q_{1,j}=0
+\quad\Longrightarrow\quad
+P=R_j\,\tau\Big(\sqrt{1+Q_{1,j}/R_j}-1\Big).
+\end{equation}
+D'où
+\begin{equation}
+\boxed{\,k_{1,j}=\sqrt{1+\frac{Q_{1,j}}{R_j}}-1,\qquad k_{2,j}=0,\qquad
+\rho_j=-k_{1,j}\,z_j+(1+k_{1,j})\,z_{c,j}\,}
+\end{equation}
+C'est la loi de la section~\ref{sec:aug} avec $k_{2,j}=0$ : pas d'intégrale, donc ni $q_j$ ni pose.
+Le pôle du mode bouclé est $\lambda_j=-(1+k_{1,j})/\tau=-\sqrt{1+Q_{1,j}/R_j}\,/\tau$.
+
+\paragraph{Erreur statique.}
+La LQ ne connaît que le modèle. Si la roue réelle a un gain statique $g\neq1$
+(polynôme $P_i^{-1}$ imparfait, frottement, batterie), alors $\tau\dot z_j=-z_j+g\rho_j$ et, en régime permanent,
+\begin{equation}
+\frac{z_{c,j}-z_j}{z_{c,j}}=\frac{1-g}{1+g\,k_{1,j}} .
+\end{equation}
+L'erreur est divisée par environ $1+k_{1,j}$, mais ne s'annule pas.
+Une erreur sur une seule roue se projette sur le mode $\theta$ : le robot tourne à vitesse constante,
+son cap dérive linéairement et l'écart latéral $d$ croît comme $t^2$.
+Par exemple, avec $g=0{,}8$ sur la roue BL et $k_{1}=2$, la simulation donne une dérive de cap d'environ $8^\circ$ en \SI{10}{s} à \SI{45}{RPM}.
+\textbf{La LQ seule doit donc dévier dès le départ} : elle sert de référence pour mesurer ce qu'apporte l'action intégrale.
+
+\paragraph{Réglage retenu.}
+$Q_{1,j}/R_j=8$ pour tous les modes, d'où $k_{1,j}=2$ et $\lambda_j=\SI{-19{,}4}{rad/s}$ pour $\tau=\SI{0{,}155}{s}$.
+Avec un retard de mesure $h/2=\SI{0{,}05}{s}$, la boucle $k_1/(1+\tau s)$ coupe le gain unité à \SI{11{,}2}{rad/s},
+avec une marge de phase d'environ $88^\circ$. On peut augmenter $Q_{1,j}$ pour réduire l'erreur statique,
+au prix d'une commande plus nerveuse et plus sensible au bruit des encodeurs.
+
+%==================================================================
+\section{Commande LQI (LQ avec action intégrale)}\label{sec:lqi}
+
+\paragraph{Système augmenté.}
+On reprend l'état augmenté de la section~\ref{sec:aug}, écrit en écarts : $\vect x_j=(e_j,\ q_j)^\T$, avec $\dot q_j=e_j$.
+\begin{equation}
+\dot{\vect x}_j=\vect A_a\vect x_j+\vect B_a\tilde\rho_j,\qquad
+\vect A_a=\begin{pmatrix}-1/\tau & 0\\ 1 & 0\end{pmatrix},\quad
+\vect B_a=\begin{pmatrix}1/\tau\\ 0\end{pmatrix}.
+\end{equation}
+La paire $(\vect A_a,\vect B_a)$ est commandable (section~\ref{sec:aug}), donc le problème LQ a une solution.
+
+\paragraph{Critère.}
+\begin{equation}
+J_j=\int_0^{\infty}\Big(Q_{1,j}\,e_j^2+Q_{2,j}\,q_j^2+R_j\,\tilde\rho_j^{\,2}\Big)\,\mathrm dt,
+\qquad \vect Q_j=\operatorname{diag}(Q_{1,j},Q_{2,j}) .
+\end{equation}
+$Q_{2,j}$ pénalise l'intégrale, c'est-à-dire l'écart de position du mode : pour $\theta$, l'erreur de cap ;
+pour $y$, l'écart latéral (section~\ref{sec:pose}).
+
+\paragraph{Équation de Riccati.}
+On cherche $\vect P=\begin{pmatrix}p_1&p_2\\p_2&p_3\end{pmatrix}>0$ tel que
+\begin{equation}
+\vect A_a^\T\vect P+\vect P\vect A_a-\vect P\vect B_aR_j^{-1}\vect B_a^\T\vect P+\vect Q_j=\vect 0,
+\qquad
+\vect K_j=R_j^{-1}\vect B_a^\T\vect P=\frac{1}{R_j\tau}\,(p_1,\ p_2).
+\end{equation}
+Les trois équations scalaires sont
+\begin{align}
+(2,2):&\quad Q_{2,j}-\frac{p_2^2}{R_j\tau^2}=0 &&\Rightarrow\ p_2=\tau\sqrt{Q_{2,j}R_j},\\
+(1,1):&\quad 2\Big(-\frac{p_1}{\tau}+p_2\Big)-\frac{p_1^2}{R_j\tau^2}+Q_{1,j}=0,\\
+(1,2):&\quad -\frac{p_2}{\tau}+p_3-\frac{p_1p_2}{R_j\tau^2}=0 &&\Rightarrow\ p_3=(1+k_{1,j})\sqrt{Q_{2,j}R_j}.
+\end{align}
+Avec $p_1=R_j\tau k_{1,j}$, l'équation $(1,1)$ donne $(1+k_{1,j})^2=1+Q_{1,j}/R_j+2\tau k_{2,j}$, d'où
+\begin{equation}
+\boxed{\,k_{2,j}=\sqrt{\frac{Q_{2,j}}{R_j}},\qquad
+k_{1,j}=\sqrt{1+\frac{Q_{1,j}}{R_j}+2\tau k_{2,j}}-1,\qquad m_j=1+k_{1,j}\,}
+\end{equation}
+Le code (\texttt{gains\_from\_lqi}) résout l'équation de Riccati numériquement (vecteurs propres de la matrice hamiltonienne)
+et retrouve ces valeurs.
+
+\paragraph{Même loi, autres gains.}
+La commande est $\rho_j=-k_{1,j}z_j-k_{2,j}q_j+(1+k_{1,j})z_{c,j}$ : exactement la loi de la section~\ref{sec:aug}.
+L'implémentation est donc la même que pour le placement de pôles
+(mêmes $q_\theta$ et $q_y$ lus sur la pose, même anti-emballement, même limite de correction).
+Seule la façon de choisir $(k_{1,j},k_{2,j})$ change.
+En identifiant avec $\chi_j(s)=s^2+2\xi\omega_0s+\omega_0^2$ :
+\begin{equation}
+\omega_0^2=\frac{k_{2,j}}{\tau},\qquad
+\xi^2=\frac{1+Q_{1,j}/R_j+2\tau k_{2,j}}{4\tau k_{2,j}}>\frac12 .
+\end{equation}
+La LQI garantit donc toujours $\xi>1/\sqrt2$ : le mode bouclé n'oscille presque pas.
+Inversement, un placement de pôles est LQ-optimal si $Q_{1,j}/R_j=4\xi^2\omega_0^2\tau^2-1-2\omega_0^2\tau^2\ge0$.
+Avec $\tau=\SI{0{,}155}{s}$, $\xi=0{,}9$ et $\omega_0=6$, on trouve $Q_1/R=0{,}07$ et $Q_2/R=31$ :
+le réglage \texttt{state} actuel est déjà un réglage LQI, avec un poids très faible sur l'erreur de vitesse.
+
+\paragraph{Réglage retenu ($\tau=\SI{0{,}155}{s}$, $R_j=1$).}
+\begin{center}
+\begin{tabular}{llcccccc}
+\toprule
+Commande & Modes & $Q_{1,j}$ & $Q_{2,j}$ & $[k_{1,j}\ \ k_{2,j}]$ & Pôles (rad/s) & $\omega_0$ & $\xi$\\
+\midrule
+LQ  & tous          & 8 & -- & $[2\ \ 0]$          & $-19{,}4$          & -- & --\\
+LQI & $x$, $t$      & 1 & 25 & $[0{,}884\ \ 5]$    & $-8{,}24$ ; $-3{,}91$ & 5,7 & 1,07\\
+LQI & $y$, $\theta$ & 1 & 36 & $[0{,}965\ \ 6]$    & $-7{,}54$ ; $-5{,}13$ & 6,2 & 1,02\\
+\midrule
+\texttt{state} & $x$, $t$      & -- & -- & $[0{,}395\ \ 3{,}88]$ & $-4{,}5\pm2{,}18j$ & 5 & 0,9\\
+\texttt{state} & $y$, $\theta$ & -- & -- & $[0{,}674\ \ 5{,}58]$ & $-5{,}4\pm2{,}62j$ & 6 & 0,9\\
+\bottomrule
+\end{tabular}
+\end{center}
+Les pulsations sont proches de celles de \texttt{state}, pour que la comparaison porte sur la forme du réglage et non sur sa raideur.
+La LQI met davantage de poids sur l'erreur de vitesse ($k_1$ plus grand) : la correction de vitesse est plus énergique
+et les pôles sont réels (pas d'oscillation du mode lui-même).
+Le dépassement à la mise en vitesse dû à l'anticipation $(1+k_{1,j})z_{c,j}$ reste présent, comme avec \texttt{state}.
+
+\paragraph{Dans le code.}
+\texttt{gains\_from\_lq} et \texttt{gains\_from\_lqi} (\texttt{state\_feedback.py}) ;
+poids \texttt{LQ\_R}, \texttt{LQ\_Q1}, \texttt{LQI\_Q1}, \texttt{LQI\_Q2} (\texttt{robot\_config.py}).
+Dans la console : \texttt{asserv lq}, \texttt{asserv lqi} ; puis \texttt{setq1}, \texttt{setq2}, \texttt{setr}
+(qui règlent $Q_{1,j}$, $Q_{2,j}$, $R_j$ du correcteur actif et recalculent $k_{1,j}$, $k_{2,j}$).
 
 %==================================================================
 \section{Mesurer $q_\theta$ et $q_y$ avec la pose du robot}\label{sec:pose}
@@ -499,46 +702,6 @@ L'intérêt vient de la correction ICP du lidar, qui voit le glissement des roul
 
 Pour le mode $x$, on garde l'intégrale calculée aux encodeurs.
 Si l'on bouclait sur la position $x$ et que le robot était bloqué, $q_x$ divergerait (emballement de l'intégrateur).
-
-%==================================================================
-\section{Variante : modes $y$ et $\theta$ couplés (commande LQ)}
-
-À vitesse d'avance $v_0$, une erreur de cap crée une dérive latérale :
-\begin{equation}
-\dot d=v_x\sin(\theta-\theta_0)+v_y\cos(\theta-\theta_0)\approx v_0(\theta-\theta_0)+v_y
-\quad\Longrightarrow\quad
-\dot q_y=z_y+\frac{v_0}{L}\,q_\theta ,
-\end{equation}
-car $c_v/c_\theta=1/L$.
-On regroupe les modes $y$ et $\theta$ dans un seul système d'état :
-\begin{equation}
-\vect x=\begin{pmatrix}z_y\\ z_\theta\\ q_\theta\\ q_y\end{pmatrix},\quad
-\dot{\vect x}=
-\underbrace{\begin{pmatrix}
--1/\tau & 0 & 0 & 0\\
-0 & -1/\tau & 0 & 0\\
-0 & 1 & 0 & 0\\
-1 & 0 & v_0/L & 0
-\end{pmatrix}}_{\vect A}\vect x+
-\underbrace{\frac1\tau\begin{pmatrix}1&0\\0&1\\0&0\\0&0\end{pmatrix}}_{\vect B}
-\begin{pmatrix}\rho_y\\ \rho_\theta\end{pmatrix},
-\quad
-\begin{pmatrix}\rho_y\\ \rho_\theta\end{pmatrix}=-\vect K\vect x .
-\end{equation}
-Le système est commandable (rang 4).
-On minimise $J=\int_0^\infty(\vect x^\T\vect Q\vect x+\vect\rho^\T\vect R\vect\rho)\,\mathrm dt$,
-avec des poids choisis par normalisation (cours p.~29) :
-\begin{equation}
-\vect Q=\operatorname{diag}\!\Big(\tfrac1{50^2},\ \tfrac1{50^2},\ \tfrac1{(c_\theta\cdot2^\circ)^2},\ \tfrac1{(c_v\cdot\SI{0{,}02}{m})^2}\Big),
-\qquad \vect R=\tfrac1{20^2}\vect I_2 .
-\end{equation}
-Pour $v_0=\SI{0{,}34}{m/s}$ (\SI{100}{RPM}), on obtient :
-\begin{equation}
-\vect K=\begin{pmatrix}0{,}22 & 0{,}04 & 0{,}67 & 1{,}64\\ 0{,}04 & 0{,}47 & 5{,}09 & 0{,}46\end{pmatrix},
-\qquad
-\operatorname{Sp}(\vect A-\vect B\vect K)=\{-1{,}72;\ -5{,}10;\ -9{,}46;\ -10{,}65\}.
-\end{equation}
-$\vect K$ dépend de $v_0$ : on le recalcule (\texttt{lqr}) pour chaque vitesse nominale.
 
 %==================================================================
 \section{Loi de commande complète (période $\Delta t=\SI{20}{ms}$)}
@@ -596,8 +759,8 @@ $\vect\rho$ & $200$ & $-0{,}44\cdot2-6{,}4\cdot0{,}5=-4{,}08$ & $-0{,}44\cdot6-6
  & FL & FR & BR & BL\\
 \midrule
 $\vect r=\Tm^\T\vect\rho$ (RPM) & 109,8 & 90,2 & 94,3 & 105,7\\
-PWM sans correction, $P_i^{-1}(100)$ & 103 & 128 & 121 & 103\\
-PWM envoyée, $u_i=P_i^{-1}(r_i)$ & 112 & 119 & 116 & 108\\
+PWM sans correction, $P_i^{-1}(100)$ & 129 & 200 & 168 & 130\\
+PWM envoyée, $u_i=P_i^{-1}(r_i)$ & 141 & 188 & 161 & 137\\
 \bottomrule
 \end{tabular}
 \end{center}

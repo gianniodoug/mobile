@@ -26,7 +26,7 @@ class Console(SteadyNode):
 
         # set up autocomplete in readline
         COMMANDS = ["setrpm", "setpwm", "stop", "printpid", "help", "setkp", "setki", "setkd", "automatic", "manual", "resetpos",
-                    "asserv", "setk1", "setk2", "setpole"]
+                    "asserv", "setk1", "setk2", "setpole", "setq1", "setq2", "setr"]
         def completer(text, state):
             matches = [c for c in COMMANDS if c.startswith(text)]
             return matches[state] if state < len(matches) else None
@@ -195,22 +195,24 @@ class Console(SteadyNode):
                 send_asserv_param_message("backright")
 
         elif command_name == "asserv":
-            if len(split_cmd) != 2 or split_cmd[1] not in ("state", "pid"):
-                self.get_logger().error("Use: asserv state | asserv pid")
+            control_modes = ("pid", "state", "lq", "lqi")  # même ordre que CONTROL_MODES dans control.py
+            if len(split_cmd) != 2 or split_cmd[1] not in control_modes:
+                self.get_logger().error("Use: asserv state | asserv lq | asserv lqi | asserv pid")
                 return
             m = AsservParamChange()
             m.wheel_id = "all"
             m.param_id = "mode"
-            m.new_value = 1.0 if split_cmd[1] == "state" else 0.0
+            m.new_value = float(control_modes.index(split_cmd[1]))
             self.pub_asserv_param.publish(m)
-        elif command_name in ("setk1", "setk2", "setpole"):
+        elif command_name in ("setk1", "setk2", "setpole", "setq1", "setq2", "setr"):
             # Gains du retour d'état, par mode : x, y, theta, t (ou all)
             modes = ("x", "y", "theta", "t")
             if len(split_cmd) != 3 or (split_cmd[1] not in modes and split_cmd[1] != "all"):
                 self.get_logger().error(f"Use: {command_name} <x|y|theta|t|all> <value>")
                 return
 
-            param_id = {"setk1": "k1", "setk2": "k2", "setpole": "omega0"}[command_name]
+            param_id = {"setk1": "k1", "setk2": "k2", "setpole": "omega0",
+                        "setq1": "q1", "setq2": "q2", "setr": "r"}[command_name]
             for mode in (modes if split_cmd[1] == "all" else (split_cmd[1],)):
                 m = AsservParamChange()
                 m.wheel_id = mode

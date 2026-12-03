@@ -32,14 +32,19 @@ Commands :
 - setki, setkd work the same way
 - printpid: prints the current PID coefficients and state feedback gains
     >> printpid
-- asserv: switches between the state feedback (default) and the old per-wheel PID
-    >> asserv state
-    >> asserv pid
-- setk1, setk2: sets a state feedback gain for a mode (x, y, theta, t or all)
+- asserv: chooses the wheel controller
+    >> asserv state   (state feedback, pole placement + integral, default)
+    >> asserv lq      (LQ state feedback, no integral)
+    >> asserv lqi     (LQ state feedback + integral)
+    >> asserv pid     (old per-wheel PID)
+- setk1, setk2: sets a gain of the active state feedback (state, lq or lqi) for a mode (x, y, theta, t or all)
     >> setk1 theta 0.44
     >> setk2 all 3.6
-- setpole: places the poles of a mode with the given omega0 (rad/s), recomputing k1 and k2
+- setpole: places the poles of a mode of the "state" controller with the given omega0 (rad/s)
     >> setpole theta 8
+- setq1, setq2, setr: sets an LQ weight of the active lq/lqi controller for a mode, recomputing k1 and k2
+    >> setq1 all 8
+    >> setq2 theta 50
 - help: prints this message                  
 """
 
@@ -66,7 +71,7 @@ MAX_ACCUMULATED_ERROR = 1000.0
 
 # Asservissement par retour d'état modal avec action intégrale
 # (voir Documentation/asservissement_retour_etat.pdf, mêmes notations)
-CONTROL_MODE = "state"  # "state" : retour d'état modal, "pid" : ancien PID par roue
+CONTROL_MODE = "state"  # "state" : placement de pôles + intégrale, "lq" : LQ sans intégrale, "lqi" : LQ + intégrale, "pid" : ancien PID par roue
 WHEEL_TAU = 0.155         # Constante de temps d'une roue linéarisée (s), à identifier (pdf, section « Identification de tau »)
 SF_XI = 0.9             # Amortissement imposé à chaque mode
 SF_OMEGA0 = {           # Pulsation propre imposée à chaque mode (rad/s)
@@ -79,6 +84,19 @@ SF_USE_POSE = True                 # Utilise /robot/pos (odométrie + ICP) pour 
 SF_POSE_TIMEOUT = 0.5              # Au-delà de cet âge (s), la pose est ignorée
 SF_MAX_INTEGRAL_CORRECTION = 40.0  # Correction max apportée par le terme k2*q sur un mode (RPM)
 SF_RPM_DEADBAND = 0.5              # |r| en dessous duquel on envoie une PWM nulle (RPM)
+
+# Commandes LQ et LQI (pdf, sections « Commande LQ » et « Commande LQI »), mêmes modes, même tau
+# Critère par mode : J = int( q1 (z - z_c)^2 + q2 q^2 + r (rho - z_c)^2 ) dt
+LQ_R = 1.0              # Poids de l'effort de commande (seuls les rapports q1/r et q2/r comptent)
+LQ_Q1 = {               # LQ sans intégrale : poids de l'erreur de vitesse modale -> k1 = sqrt(1 + q1/r) - 1
+    "x": 8.0, "y": 8.0, "theta": 8.0, "t": 8.0,          # k1 = 2 : erreur statique divisée par 3
+}
+LQI_Q1 = {              # LQI : poids de l'erreur de vitesse modale
+    "x": 1.0, "y": 1.0, "theta": 1.0, "t": 1.0,
+}
+LQI_Q2 = {              # LQI : poids de l'intégrale (position) -> k2 = sqrt(q2/r) (1/s)
+    "x": 25.0, "y": 36.0, "theta": 36.0, "t": 25.0,      # ~ omega0 5,7 / 6,2 rad/s, xi ~ 1
+}
 
 # Caractéristique statique P_i : PWM -> RPM de chaque roue (coefficients du degré le plus haut au plus bas)
 # Valable entre la zone morte et PWM = 254. Pour la remesurer : ros2 run robot wheel_benchmark (robot sur cales)
@@ -154,6 +172,13 @@ LIDAR_MAX_RANGE_M    = 6.0   # Portée maximale du lidar (m)
 LIDAR_N_RAYS         = 360   # Nombre de rayons / Simulation
 LIDAR_MIN_DIST       = 0.05  # Distance plancher pour ignorer les points trop proches (m)
 LIDAR_OBSTACLE_RANGE = 2.0   # Distance en dessous de laquelle un point est un "obstacle" (m)
+# Convention des angles publiés sur /robot/lidar (utilisée par essai_ligne et analyse_essais) :
+#   angle robot (x devant, y à gauche) = LIDAR_ANGLE_OFFSET + LIDAR_ANGLE_SENS * angle publié
+# Le capteur tourne dans le sens horaire, mais rplidar_ros publie pi - angle brut et lidar.py démarre à 0 au lieu
+# de angle_min (~ -pi) : l'angle publié vaut -angle brut, donc il croît dans le sens trigo (+1).
+# À vérifier sur le robot : ros2 run robot essai_ligne --verifier (main posée à gauche du robot -> « à GAUCHE »)
+LIDAR_ANGLE_SENS = 1.0       # +1 : sens trigo, -1 : sens horaire
+LIDAR_ANGLE_OFFSET = 0.0     # Angle (rad, repère robot) de la direction « angle publié = 0 »
 
 # -- Noeud de Navigation Automatic (Navigation DWA) --
 

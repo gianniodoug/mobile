@@ -7,26 +7,73 @@
 \catcode `?\active 
 \babel@aux{french}{}
 \@writefile{toc}{\contentsline {paragraph}{Chaîne de commande.}{1}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {1}Cinématique}{1}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {2}La matrice $\boldsymbol  {T}$}{2}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Définition et rôle}{2}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Pourquoi $\boldsymbol  {T}^\mathsf  {T}\boldsymbol  {T}=\boldsymbol  {I}_4$}{2}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Pourquoi c'est utile}{2}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {3}Caractéristique PWM $\rightarrow $ RPM et linéarisation}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Linéarisation.}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {4}Modèle d'une roue}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {5}Système augmenté d'un mode (action intégrale)}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{$q_j$ est une position.}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Représentation d'état.}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Commande (cours p.~39 et 43).}{4}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Conditions d'existence (cours p.~41).}{4}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Boucle fermée.}{4}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Régime permanent.}{4}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {6}Placement de pôles}{4}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Contrainte liée à la mesure.}{4}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {7}Mesurer $q_\theta $ et $q_y$ avec la pose du robot}{4}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {8}Variante : modes $y$ et $\theta $ couplés (commande LQ)}{5}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {9}Loi de commande complète (période $\Delta t=\ensuremath  {20\,\mathrm  {ms}}$)}{5}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Anti-emballement (anti-windup).}{5}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {10}Identification de $\tau $}{5}{}\protected@file@percent }
-\gdef \@abspage@last{5}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Schéma bloc}{2}{}\protected@file@percent }
+\newlabel{sec:schema}{{1}{2}{}{section.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Schéma bloc de l'asservissement implémenté. Le bloc $\boldsymbol  {K}=[\boldsymbol  {K}_1\ \ \boldsymbol  {K}_2]$ agit sur l'état augmenté $\boldsymbol  {x}=(\boldsymbol  {z},\ \boldsymbol  {q})$ : $\boldsymbol  {K}\boldsymbol  {x}=\boldsymbol  {K}_1\boldsymbol  {z}+\boldsymbol  {K}_2\boldsymbol  {q}$, avec $\boldsymbol  {K}_1=\operatorname  {diag}(k_{1,j})$, $\boldsymbol  {K}_2=\operatorname  {diag}(k_{2,j})$ et $\boldsymbol  {M}=\boldsymbol  {I}_4+\boldsymbol  {K}_1$. Les deux blocs $\boldsymbol  {T}$ passent des roues aux modes ; le bloc $\boldsymbol  {T}^\mathsf  {T}$ revient des modes aux roues.}}{2}{}\protected@file@percent }
+\newlabel{fig:schema}{{1}{2}{}{figure.1}{}}
+\@writefile{toc}{\contentsline {paragraph}{Correspondance avec le code.}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Cinématique}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}La matrice $\boldsymbol  {T}$}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Définition et rôle}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Pourquoi $\boldsymbol  {T}^\mathsf  {T}\boldsymbol  {T}=\boldsymbol  {I}_4$}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Pourquoi c'est utile}{3}{}\protected@file@percent }
+\newlabel{sec:T-utile}{{3.3}{3}{}{subsection.3.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Caractéristique PWM $\rightarrow $ RPM et linéarisation}{4}{}\protected@file@percent }
+\newlabel{sec:lin}{{4}{4}{}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Mesure}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Ajustement}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Dernière mesure}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Observations.}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Linéarisation.}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Modèle des roues et dynamique des modes}{5}{}\protected@file@percent }
+\newlabel{sec:modele}{{5}{5}{}{section.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Modèle d'une roue (hypothèse)}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Écriture vectorielle}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Dynamique des modes}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Exemple (mode rotation).}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}Si les roues ne sont pas identiques}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6}Système augmenté d'un mode (action intégrale)}{6}{}\protected@file@percent }
+\newlabel{sec:aug}{{6}{6}{}{section.6}{}}
+\@writefile{toc}{\contentsline {paragraph}{$q_j$ est une position.}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Représentation d'état.}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Commande (cours p.~39 et 43).}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Schéma bloc d'un mode.}{6}{}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Boucle équivalente pour un mode $j\in \{x,y,\theta ,t\}$ (une boucle par mode, toutes indépendantes). Le bloc $\boldsymbol  {K}_j$ reçoit l'état augmenté $\boldsymbol  {x}_j=(z_j,\ q_j)$ et renvoie $\boldsymbol  {K}_j\boldsymbol  {x}_j=k_{1,j}z_j+k_{2,j}q_j$.}}{6}{}\protected@file@percent }
+\newlabel{fig:fig-mode}{{2}{6}{}{figure.2}{}}
+\@writefile{toc}{\contentsline {paragraph}{Conditions d'existence (cours p.~41).}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Boucle fermée.}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Régime permanent.}{6}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}Placement de pôles}{7}{}\protected@file@percent }
+\newlabel{sec:poles}{{7}{7}{}{section.7}{}}
+\@writefile{toc}{\contentsline {paragraph}{Pourquoi la déviation est portée par $y$ et $\theta $, et non par $x$.}{7}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Contrainte liée à la mesure.}{7}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}Commande LQ (sans action intégrale)}{7}{}\protected@file@percent }
+\newlabel{sec:lq}{{8}{7}{}{section.8}{}}
+\@writefile{toc}{\contentsline {paragraph}{Écarts à l'équilibre.}{7}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Critère.}{7}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Équation de Riccati (scalaire).}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Erreur statique.}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Réglage retenu.}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}Commande LQI (LQ avec action intégrale)}{8}{}\protected@file@percent }
+\newlabel{sec:lqi}{{9}{8}{}{section.9}{}}
+\@writefile{toc}{\contentsline {paragraph}{Système augmenté.}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Critère.}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Équation de Riccati.}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Même loi, autres gains.}{9}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Réglage retenu ($\tau =\ensuremath  {0{,}155\,\mathrm  {s}}$, $R_j=1$).}{9}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Dans le code.}{9}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10}Mesurer $q_\theta $ et $q_y$ avec la pose du robot}{10}{}\protected@file@percent }
+\newlabel{sec:pose}{{10}{10}{}{section.10}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {11}Loi de commande complète (période $\Delta t=\ensuremath  {20\,\mathrm  {ms}}$)}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Anti-emballement (anti-windup).}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {12}Exemple : que vaut $\boldsymbol  {\rho }$ après \texttt  {setrpm 100} ?}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{$\boldsymbol  {\rho }$ est une grandeur interne.}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Sans erreur, la commande est la consigne.}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Application numérique.}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {13}Identification de $\tau $}{11}{}\protected@file@percent }
+\newlabel{sec:ident}{{13}{11}{}{section.13}{}}
+\@writefile{toc}{\contentsline {paragraph}{Principe.}{11}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Commande.}{11}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Modèle ajusté.}{11}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Résultat.}{11}{}\protected@file@percent }
+\gdef \@abspage@last{11}

@@ -7,6 +7,7 @@ Toutes les notations suivent Documentation/asservissement_retour_etat.pdf :
     z   = T n, z_c = T n_c : vitesses modales         ordre x, y, theta, t
     q   : intégrale de l'erreur modale (= position, RPM.s)
     rho = -K1 z - K2 q + M z_c : commande modale     (M = I + K1)
+                                                     (commande LQ sans intégrale : K2 = 0, q = 0)
     r   = T^T rho : commande des roues (RPM)
     u   = sign(r) P^-1(|r|) : PWM envoyée à l'arduino
 
@@ -40,6 +41,57 @@ def gains_from_poles(omega0: float, xi: float, tau: float) -> tuple[float, float
     return k1, k2
 
 
+def care(A: np.ndarray, B: np.ndarray, Q: np.ndarray, R: np.ndarray) -> np.ndarray:
+    """
+    Solution P = P^T >= 0 de l'équation de Riccati algébrique continue
+        A^T P + P A - P B R^-1 B^T P + Q = 0
+    par les vecteurs propres stables de la matrice hamiltonienne (numpy seul, pas besoin de scipy).
+    """
+    A, B, Q, R = (np.atleast_2d(np.asarray(m, dtype=float)) for m in (A, B, Q, R))
+    n = A.shape[0]
+    H = np.block([[A, -B @ np.linalg.solve(R, B.T)],
+                  [-Q, -A.T]])
+    eigval, eigvec = np.linalg.eig(H)
+    stable = eigvec[:, eigval.real < 0]
+    if stable.shape[1] != n:
+        raise ValueError("Riccati : pas de solution stabilisante (vérifier Q >= 0, R > 0)")
+    U1, U2 = stable[:n], stable[n:]
+    P = np.real(U2 @ np.linalg.inv(U1))
+    return (P + P.T) / 2.0
+
+
+def gains_from_lq(q1: float, r: float, tau: float) -> tuple[float, float]:
+    """
+    Commande LQ d'un mode sans action intégrale (pdf, section « Commande LQ ») :
+    état e = z - z_c, critère J = int(q1 e^2 + r (rho - z_c)^2) dt.
+    Renvoie (k1, 0) ; forme fermée k1 = sqrt(1 + q1/r) - 1.
+    """
+    A, B = -1.0 / tau, 1.0 / tau
+    P = care(A, B, q1, r)
+    k1 = float(B * P[0, 0] / r)
+    return k1, 0.0
+
+
+def gains_from_lqi(q1: float, q2: float, r: float, tau: float) -> tuple[float, float]:
+    """
+    Commande LQI d'un mode (pdf, section « Commande LQI ») : état augmenté (e, q),
+    critère J = int(q1 e^2 + q2 q^2 + r (rho - z_c)^2) dt, K = R^-1 B_a^T P = (k1, k2).
+    Forme fermée : k2 = sqrt(q2/r), k1 = sqrt(1 + q1/r + 2 tau k2) - 1.
+    """
+    A_a = np.array([[-1.0 / tau, 0.0], [1.0, 0.0]])
+    B_a = np.array([[1.0 / tau], [0.0]])
+    P = care(A_a, B_a, np.diag([q1, q2]), np.array([[r]]))
+    K = (B_a.T @ P) / r
+    return float(K[0, 0]), float(K[0, 1])
+
+
+def poles_of(k1: float, k2: float, tau: float) -> np.ndarray:
+    """Pôles d'un mode bouclé : racines de s^2 + (1+k1)/tau s + k2/tau (une seule, -(1+k1)/tau, si k2 = 0)."""
+    if k2 == 0:
+        return np.array([-(1.0 + k1) / tau])
+    return np.roots([1.0, (1.0 + k1) / tau, k2 / tau])
+
+
 class StateFeedbackController:
 
     def __init__(self,
@@ -50,17 +102,20 @@ class StateFeedbackController:
                  half_track: float,
                  use_pose: bool = True,
                  max_integral_correction: float = 40.0,
-                 rpm_deadband: float = 0.5) -> None:
+                 rpm_deadband: float = 0.5,
+                 integral: bool = True) -> None:
         """
         k1, k2       : gains par mode (ordre x, y, theta, t)
         rpm_to_pwm   : pour chaque roue, P_i^-1 : RPM >= 0 -> PWM >= 0 (inverse du polynôme)
         wheel_radius : R (m)
         half_track   : L = LX + LY (m)
+        integral     : False pour la commande LQ sans action intégrale (q reste nul, pose ignorée)
         """
         self.k1 = np.array(k1, dtype=float)
         self.k2 = np.array(k2, dtype=float)
         self.rpm_to_pwm = list(rpm_to_pwm)
-        self.use_pose = use_pose
+        self.integral = integral
+        self.use_pose = use_pose and integral
         self.max_integral_correction = max_integral_correction
         self.rpm_deadband = rpm_deadband
 
@@ -117,8 +172,8 @@ class StateFeedbackController:
         z_c = T @ n_c
         z = T @ n
 
-        # Action intégrale : q_{k+1} = q_k + dt (z_k - z_c)
-        q_new = self.q + dt * (z - z_c)
+        # Action intégrale : q_{k+1} = q_k + dt (z_k - z_c)  (commande LQ : pas d'intégrale, q = 0)
+        q_new = self.q + dt * (z - z_c) if self.integral else np.zeros(4)
 
         # En ligne droite (z_c,y = z_c,theta = 0), q_theta et q_y sont lus sur la pose (pdf, section « Mesurer q_theta et q_y avec la pose »)
         straight = abs(z_c[Y]) < 1e-6 and abs(z_c[THETA]) < 1e-6
