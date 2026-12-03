@@ -32,6 +32,8 @@ setup(
             'wheel_benchmark = robot.wheel_benchmark:main',
             'wheel_fit = robot.wheel_curve_fit:main',
             'wheel_step = robot.wheel_step:main',
+            'analyse_essais = robot.analyse_essais:main',
+            'essai_ligne = robot.essai_ligne:main',
         ],
     },
 )
