@@ -1,0 +1,66 @@
+"""Same robot stack as robot_launch.py, but with the RL controller instead of `automatic` (DWA).
+
+    ros2 launch robot robot_rl_launch.py
+    ros2 launch robot robot_rl_launch.py speed_scale:=0.5 lidar_angle_offset_deg:=180.0
+
+Arguments (besides the serial ports):
+    speed_scale             0..1 (write it with a dot, e.g. 1.0), multiplies the policy speed (start with 0.5 on the real robot)
+    safety                  true/false, safety filter on the commands (keep true on the robot)
+    lidar_angle_offset_deg  LiDAR calibration: robot angle = sign * scan angle + offset
+    lidar_angle_sign        1.0 or -1.0
+    policy_path             trained policy (.npz); default: the one installed with the package
+"""
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition, UnlessCondition
+from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    args = [
+        DeclareLaunchArgument('lidar_serial_port', default_value='/dev/ttyUSB0', description='RPLidar C1 serial port'),
+        DeclareLaunchArgument('arduino_serial_port', default_value='/dev/ttyACM0', description='Arduino serial port'),
+        DeclareLaunchArgument('speed_scale', default_value='0.5', description='policy speed multiplier (0..1)'),
+        DeclareLaunchArgument('safety', default_value='true', description='safety filter on/off'),
+        DeclareLaunchArgument('lidar_angle_offset_deg', default_value='0.0', description='LiDAR angle offset (deg)'),
+        DeclareLaunchArgument('lidar_angle_sign', default_value='1.0', description='LiDAR angle sign (1 or -1)'),
+        DeclareLaunchArgument('policy_path', default_value='', description='policy .npz (empty = installed one)'),
+    ]
+
+    rplidar_driver = Node(
+        package='rplidar_ros', executable='rplidar_node', name='rplidar_node', output='screen',
+        parameters=[{
+            'serial_port': LaunchConfiguration('lidar_serial_port'),
+            'serial_baudrate': 460800,
+            'scan_mode': 'DenseBoost',
+            'frame_id': 'laser',
+            'inverted': False,
+            'angle_compensate': True,
+        }],
+    )
+    serial_node = Node(package='robot', executable='serial', name='serial', output='screen', emulate_tty=True,
+                       parameters=[{'serial_port': LaunchConfiguration('arduino_serial_port')}])
+
+    rl_params = {
+        'speed_scale': LaunchConfiguration('speed_scale'),
+        'safety': LaunchConfiguration('safety'),
+        'lidar_angle_offset_deg': LaunchConfiguration('lidar_angle_offset_deg'),
+        'lidar_angle_sign': LaunchConfiguration('lidar_angle_sign'),
+    }
+    # policy_path is only passed when given, so the node keeps its default otherwise
+    has_policy = PythonExpression(["'", LaunchConfiguration('policy_path'), "' != ''"])
+    rl_node = Node(package='robot', executable='rl_controller', name='rl_controller', output='screen',
+                   emulate_tty=True, parameters=[rl_params], condition=UnlessCondition(has_policy))
+    rl_node_custom = Node(package='robot', executable='rl_controller', name='rl_controller', output='screen',
+                          emulate_tty=True, condition=IfCondition(has_policy),
+                          parameters=[dict(rl_params, policy_path=LaunchConfiguration('policy_path'))])
+
+    ld = LaunchDescription(args)
+    ld.add_action(rplidar_driver)
+    ld.add_action(serial_node)
+    for name in ['control', 'lidar', 'encoders', 'localization']:      # no `automatic` here
+        ld.add_action(Node(package='robot', executable=name, name=name, output='screen', emulate_tty=True))
+    ld.add_action(rl_node)
+    ld.add_action(rl_node_custom)
+    return ld
