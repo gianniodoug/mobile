@@ -114,8 +114,8 @@ GEAR_RATIO   = 1.0   # Rapport de réduction (1.0 = RPM moteur == RPM roue)
 
 
 # -- Paramètres des actionneurs --
-MAX_RPM = 130.0  # RPM maximum envoyé aux roues (même échelle que la console)
-MIN_RPM = 100.0  # RPM minimum envoyé aux roues
+MAX_RPM = 70.0  # RPM maximum envoyé aux roues (même échelle que la console). Au sol, PWM 255 donne ~117 RPM sur la roue la plus faible (BR)
+MIN_RPM = 60.0   # RPM minimum envoyé aux roues. Au sol, une roue à l'arrêt ne démarre que vers PWM 145, soit ~55 RPM : en dessous, elle ne tourne pas
 
 
 # -- Paramètres du Lidar --
@@ -142,8 +142,8 @@ DWA_SIM_TIME = 1.5  # horizon de prédiction en s
 DWA_SIM_STEPS = 15  # discrétisation de la trajectoire
 
 # Gestion des collsions et marges de sécurité
-DWA_ROBOT_RADIUS = 0.15  # m     rayon du robot (clearance)
-DWA_OBSTACLE_MARGIN = 0.05  # m     marge de sécurité supplémentaire
+DWA_ROBOT_RADIUS = 0.10  # m     rayon du robot (clearance)
+DWA_OBSTACLE_MARGIN = 0.04  # m     marge de sécurité supplémentaire
 DWA_LETHAL_DIST = 0.0  # m     distance en dessous de laquelle on bloque
 
 # Poids de la fonction de coût

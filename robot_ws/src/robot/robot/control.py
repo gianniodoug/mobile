@@ -50,8 +50,9 @@ class Control(SteadyNode):
             if deltaTime != 0:
                 derivative = (error - self.last_error) / deltaTime
 
-            #pwm = int(self.basePWMFunction(self.target_rpm) + self.kp * error + self.ki * self.accumulated_error + self.kd * derivative)
-            pwm = int(self.kp * error + self.ki * self.accumulated_error + self.kd * derivative)
+            # Anticipation : basePWMFunction donne directement le PWM qui produit la consigne (inverse du polynôme
+            # PWM -> RPM mesuré au sol), ce qui saute la zone morte. Le PID ne corrige que l'erreur restante.
+            pwm = int(self.basePWMFunction(self.target_rpm) + self.kp * error + self.ki * self.accumulated_error + self.kd * derivative)
 
             if pwm > 255:
                 pwm = 255
@@ -162,26 +163,29 @@ class Control(SteadyNode):
         self.get_logger().info(msg.data)
         self.pub_pid_print.publish(msg)
 
-    # Everything under here isn't used anymore and is legacy code
+    # Polynômes PWM -> RPM de chaque roue, utilisés par l'anticipation (base_pwm).
+    # Mesurés au sol le 2026-12-07 (setpwm 145 à 250, moyenne des RPM encodeurs), ajustement de degré 2.
+    # Au sol, aucune roue ne tourne sous PWM 145 : elles démarrent directement vers 55 RPM.
+    # Les anciens polynômes de degré 3 (mesurés roues en l'air) donnaient ~170 RPM à PWM 255 contre ~120 au sol.
     def front_left_RPM(self, speed: int):
         if speed == 0:
             return 0.0
-        return (2.543e-05 * speed**3) - (0.01625 * speed**2) + (3.696 * speed) - 136.4
+        return (-0.002443 * speed**2) + (1.598 * speed) - 127.9
 
     def front_right_RPM(self, speed: int):
         if speed == 0:
             return 0.0
-        return (2.950e-05 * speed**3) - (0.01849 * speed**2) + (4.246 * speed) - 202.6
+        return (-0.002086 * speed**2) + (1.491 * speed) - 121.9
 
     def back_left_RPM(self, speed: int):
         if speed == 0:
             return 0.0
-        return (2.307e-05 * speed**3) - (0.01485 * speed**2) + (3.452 * speed) - 123.2
+        return (-0.002379 * speed**2) + (1.604 * speed) - 125.9
 
     def back_right_RPM(self, speed: int):
         if speed == 0:
             return 0.0
-        return (2.048e-07 * speed**4) - (0.0001161 * speed**3) + (0.01932 * speed**2) - (0.03627 * speed) - 16.98
+        return (-0.002471 * speed**2) + (1.625 * speed) - 135.2
 
     def match_front_right(self, rpm_function, speed: int):
         if (speed == 0):
@@ -202,7 +206,7 @@ class Control(SteadyNode):
     def binary_search(self, func, target):
         # Binary Search to find the required speed
         low = 0.0
-        high = 500.0
+        high = 255.0  # PWM max ; au-delà, les polynômes de degré 2 redescendent
         tolerance = 1e-2
 
         while (high - low) > tolerance:
