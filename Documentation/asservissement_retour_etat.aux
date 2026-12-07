@@ -49,31 +49,45 @@
 \@writefile{toc}{\contentsline {paragraph}{Contrainte liée à la mesure.}{7}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {8}Commande LQ (sans action intégrale)}{7}{}\protected@file@percent }
 \newlabel{sec:lq}{{8}{7}{}{section.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1}Le système commandé}{7}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Écarts à l'équilibre.}{7}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Critère.}{7}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Équation de Riccati (scalaire).}{8}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Erreur statique.}{8}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Réglage retenu.}{8}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {9}Commande LQI (LQ avec action intégrale)}{8}{}\protected@file@percent }
-\newlabel{sec:lqi}{{9}{8}{}{section.9}{}}
-\@writefile{toc}{\contentsline {paragraph}{Système augmenté.}{8}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Critère.}{8}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Équation de Riccati.}{8}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Même loi, autres gains.}{9}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Réglage retenu ($\tau =\ensuremath  {0{,}155\,\mathrm  {s}}$, $R_j=1$).}{9}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Dans le code.}{9}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {10}Mesurer $q_\theta $ et $q_y$ avec la pose du robot}{10}{}\protected@file@percent }
-\newlabel{sec:pose}{{10}{10}{}{section.10}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {11}Loi de commande complète (période $\Delta t=\ensuremath  {20\,\mathrm  {ms}}$)}{10}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Anti-emballement (anti-windup).}{10}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {12}Exemple : que vaut $\boldsymbol  {\rho }$ après \texttt  {setrpm 100} ?}{10}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{$\boldsymbol  {\rho }$ est une grandeur interne.}{10}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Sans erreur, la commande est la consigne.}{10}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Application numérique.}{10}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {13}Identification de $\tau $}{11}{}\protected@file@percent }
-\newlabel{sec:ident}{{13}{11}{}{section.13}{}}
-\@writefile{toc}{\contentsline {paragraph}{Principe.}{11}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Commande.}{11}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Modèle ajusté.}{11}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Résultat.}{11}{}\protected@file@percent }
-\gdef \@abspage@last{11}
+\@writefile{toc}{\contentsline {paragraph}{Représentation d'état.}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2}Le critère}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3}L'équation algébrique de Riccati}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Résolution.}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Résultat.}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.4}Ce que la LQ corrige, et ce qu'elle ne peut pas corriger}{9}{}\protected@file@percent }
+\newlabel{sec:lq-limites}{{8.4}{9}{}{subsection.8.4}{}}
+\@writefile{toc}{\contentsline {paragraph}{1. Elle corrige les écarts passagers de vitesse.}{9}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{2. Elle ne supprime pas une erreur de vitesse permanente.}{9}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{3. Elle ne voit pas le cap ni l'écart latéral.}{9}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Ordre de grandeur.}{9}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Conclusion.}{9}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.5}Réglage retenu}{9}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.6}Modifier les poids dans \texttt  {robot\_config.py}}{10}{}\protected@file@percent }
+\newlabel{sec:lq-poids}{{8.6}{10}{}{subsection.8.6}{}}
+\@writefile{toc}{\contentsline {paragraph}{Règles.}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Procédure.}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}Commande LQI (LQ avec action intégrale)}{10}{}\protected@file@percent }
+\newlabel{sec:lqi}{{9}{10}{}{section.9}{}}
+\@writefile{toc}{\contentsline {paragraph}{Système augmenté.}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Critère.}{10}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Équation de Riccati.}{11}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Même loi, autres gains.}{11}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Réglage retenu ($\tau =\ensuremath  {0{,}155\,\mathrm  {s}}$, $R_j=1$).}{11}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Modifier les poids de la LQI.}{12}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10}Mesurer $q_\theta $ et $q_y$ avec la pose du robot}{12}{}\protected@file@percent }
+\newlabel{sec:pose}{{10}{12}{}{section.10}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {11}Loi de commande complète (période $\Delta t=\ensuremath  {20\,\mathrm  {ms}}$)}{12}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Anti-emballement (anti-windup).}{12}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {12}Exemple : que vaut $\boldsymbol  {\rho }$ après \texttt  {setrpm 100} ?}{12}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{$\boldsymbol  {\rho }$ est une grandeur interne.}{12}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Sans erreur, la commande est la consigne.}{13}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Application numérique.}{13}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {13}Identification de $\tau $}{13}{}\protected@file@percent }
+\newlabel{sec:ident}{{13}{13}{}{section.13}{}}
+\@writefile{toc}{\contentsline {paragraph}{Principe.}{13}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Commande.}{13}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Modèle ajusté.}{13}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Résultat.}{13}{}\protected@file@percent }
+\gdef \@abspage@last{13}

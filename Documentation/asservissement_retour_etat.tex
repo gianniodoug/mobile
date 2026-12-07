@@ -555,56 +555,210 @@ Avec la configuration actuelle ($h=\SI{0{,}3}{s}$, \SI{10}{Hz}), la simulation d
 %==================================================================
 \section{Commande LQ (sans action intégrale)}\label{sec:lq}
 
-Au lieu d'imposer les pôles, on choisit les gains qui minimisent un critère quadratique (cours, commande LQ).
-On garde le modèle de la section~\ref{sec:modele} : chaque mode est un premier ordre
-$\tau\dot z_j=-z_j+\rho_j$, et les quatre modes sont réglés séparément.
+Avec le placement de pôles (section~\ref{sec:poles}), on choisit directement où placer les pôles.
+Avec la commande LQ (linéaire quadratique), on choisit plutôt \emph{ce que l'on veut pénaliser} :
+l'erreur de vitesse d'un côté, l'effort de commande de l'autre.
+Le gain $\vect K$ est alors celui qui minimise ce compromis ; il est calculé par l'équation de Riccati.
+
+\subsection{Le système commandé}
+
+On garde le modèle de la section~\ref{sec:modele} : chaque mode $j\in\{x,y,\theta,t\}$ est un premier ordre
+\begin{equation}
+\tau\,\dot z_j=-z_j+\rho_j .
+\end{equation}
 
 \paragraph{Écarts à l'équilibre.}
-Pour une consigne $z_{c,j}$ constante, l'équilibre du modèle est $z_j=z_{c,j}$, atteint avec $\rho_j=z_{c,j}$.
-On pose $e_j=z_j-z_{c,j}$ et $\tilde\rho_j=\rho_j-z_{c,j}$. Le modèle devient
+La commande LQ ramène un état vers zéro. On se ramène donc à des écarts.
+Pour une consigne $z_{c,j}$ constante, l'équilibre du modèle est $z_j=z_{c,j}$, obtenu avec $\rho_j=z_{c,j}$.
+On pose
 \begin{equation}
-\dot e_j=a\,e_j+b\,\tilde\rho_j,\qquad a=-\frac1\tau,\quad b=\frac1\tau .
+e_j=z_j-z_{c,j}\quad\text{(erreur de vitesse du mode)},\qquad
+\tilde\rho_j=\rho_j-z_{c,j}\quad\text{(correction ajoutée à la consigne)} .
+\end{equation}
+Le modèle devient $\dot e_j=-\frac1\tau e_j+\frac1\tau\tilde\rho_j$.
+
+\paragraph{Représentation d'état.}
+On regroupe les quatre modes dans $\vect x=(e_x,e_y,e_\theta,e_t)^\T$ (l'état) et
+$\vect u=(\tilde\rho_x,\tilde\rho_y,\tilde\rho_\theta,\tilde\rho_t)^\T$ (la commande) :
+\begin{equation}
+\dot{\vect x}=\vect A\,\vect x+\vect B\,\vect u,\qquad
+\vect A=-\frac1\tau\,\vect I_4,\qquad \vect B=\frac1\tau\,\vect I_4 .
+\end{equation}
+$\vect B$ est inversible, donc le système est commandable : la commande LQ existe.
+
+\subsection{Le critère}
+
+On cherche la commande $\vect u(t)$ qui minimise
+\begin{equation}
+J=\int_0^{\infty}\Big(\vect x^\T\vect Q\,\vect x+\vect u^\T\vect R\,\vect u\Big)\,\mathrm dt,
+\end{equation}
+\begin{equation}
+\vect Q=\operatorname{diag}\big(Q_{1,x},\,Q_{1,y},\,Q_{1,\theta},\,Q_{1,t}\big)\ge0,\qquad
+\vect R=\operatorname{diag}\big(R_x,\,R_y,\,R_\theta,\,R_t\big)>0 .
+\end{equation}
+\begin{itemize}
+\item $\vect x^\T\vect Q\vect x=\sum_j Q_{1,j}\,e_j^2$ : pénalise les erreurs de vitesse. Plus $Q_{1,j}$ est grand, plus le mode $j$ est corrigé vite.
+\item $\vect u^\T\vect R\vect u=\sum_j R_j\,\tilde\rho_j^{\,2}$ : pénalise les corrections envoyées aux moteurs. Plus $R_j$ est grand, plus la commande est douce.
+\end{itemize}
+$e_j$ et $\tilde\rho_j$ sont tous deux en RPM : $Q_{1,j}$ et $R_j$ n'ont pas d'unité et \textbf{seul le rapport $Q_{1,j}/R_j$ compte}.
+
+\subsection{L'équation algébrique de Riccati}
+
+La commande optimale est un retour d'état $\vect u=-\vect K\vect x$, avec
+\begin{equation}
+\boxed{\ \vect A^\T\vect P+\vect P\vect A-\vect P\vect B\,\vect R^{-1}\vect B^\T\vect P+\vect Q=\vect 0,
+\qquad \vect K=\vect R^{-1}\vect B^\T\vect P\ }
+\end{equation}
+où l'inconnue $\vect P$ est une matrice symétrique positive.
+Dans notre cas :
+
+\begin{center}
+\begin{tabular}{>{$}c<{$}llc}
+\toprule
+\text{Symbole} & Valeur ici & Rôle & Taille\\
+\midrule
+\vect A & $-\frac1\tau\vect I_4$ & dynamique libre des modes & $4\times4$\\
+\vect B & $\frac1\tau\vect I_4$ & effet de la commande $\vect u$ sur les modes & $4\times4$\\
+\vect Q & $\operatorname{diag}(Q_{1,j})$ & poids des erreurs de vitesse & $4\times4$\\
+\vect R & $\operatorname{diag}(R_j)$ & poids de la commande & $4\times4$\\
+\vect P & $\operatorname{diag}(p_j)$ & inconnue de l'équation & $4\times4$\\
+\vect K & $\operatorname{diag}(k_{1,j})$ & gain du retour d'état & $4\times4$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Résolution.}
+Toutes les matrices sont diagonales, donc $\vect P$ l'est aussi et l'équation se sépare en quatre équations indépendantes,
+une par mode. Pour le mode $j$, en remplaçant $\vect A$, $\vect B$, $\vect Q$, $\vect R$ par leurs termes diagonaux :
+\begin{equation}
+-\frac{2}{\tau}\,p_j-\frac{1}{\tau^2R_j}\,p_j^2+Q_{1,j}=0 .
+\end{equation}
+C'est une équation du second degré en $p_j$ ; on garde la racine positive :
+\begin{equation}
+p_j=R_j\,\tau\Big(\sqrt{1+Q_{1,j}/R_j}-1\Big),
+\qquad
+k_{1,j}=\frac{p_j}{\tau R_j}.
 \end{equation}
 
-\paragraph{Critère.}
+\paragraph{Résultat.}
 \begin{equation}
-J_j=\int_0^{\infty}\Big(Q_{1,j}\,e_j^2+R_j\,\tilde\rho_j^{\,2}\Big)\,\mathrm dt,
-\qquad Q_{1,j}\ge0,\ R_j>0 .
+\boxed{\,k_{1,j}=\sqrt{1+\frac{Q_{1,j}}{R_j}}-1,\qquad
+\rho_j=z_{c,j}-k_{1,j}\,(z_j-z_{c,j})=-k_{1,j}\,z_j+(1+k_{1,j})\,z_{c,j}\,}
 \end{equation}
-$Q_{1,j}$ pénalise l'erreur de vitesse du mode, $R_j$ l'effort de commande. Seul le rapport $Q_{1,j}/R_j$ compte.
+\begin{itemize}
+\item C'est la loi de la section~\ref{sec:aug} avec $k_{2,j}=0$ : il n'y a pas de terme intégral $q_j$.
+\item Le pôle du mode bouclé est $\lambda_j=-(1+k_{1,j})/\tau$. Comme $k_{1,j}\ge0$, il est toujours stable, quels que soient les poids.
+\item Le code (\texttt{gains\_from\_lq}, \texttt{state\_feedback.py}) résout l'équation de Riccati numériquement et retrouve cette formule.
+\end{itemize}
 
-\paragraph{Équation de Riccati (scalaire).}
-La commande optimale est $\tilde\rho_j=-k_{1,j}\,e_j$ avec $k_{1,j}=bP/R_j$, où $P>0$ vérifie
-\begin{equation}
-2aP-\frac{b^2}{R_j}P^2+Q_{1,j}=0
-\quad\Longrightarrow\quad
-P=R_j\,\tau\Big(\sqrt{1+Q_{1,j}/R_j}-1\Big).
-\end{equation}
-D'où
-\begin{equation}
-\boxed{\,k_{1,j}=\sqrt{1+\frac{Q_{1,j}}{R_j}}-1,\qquad k_{2,j}=0,\qquad
-\rho_j=-k_{1,j}\,z_j+(1+k_{1,j})\,z_{c,j}\,}
-\end{equation}
-C'est la loi de la section~\ref{sec:aug} avec $k_{2,j}=0$ : pas d'intégrale, donc ni $q_j$ ni pose.
-Le pôle du mode bouclé est $\lambda_j=-(1+k_{1,j})/\tau=-\sqrt{1+Q_{1,j}/R_j}\,/\tau$.
+\subsection{Ce que la LQ corrige, et ce qu'elle ne peut pas corriger}\label{sec:lq-limites}
 
-\paragraph{Erreur statique.}
-La LQ ne connaît que le modèle. Si la roue réelle a un gain statique $g\neq1$
-(polynôme $P_i^{-1}$ imparfait, frottement, batterie), alors $\tau\dot z_j=-z_j+g\rho_j$ et, en régime permanent,
-\begin{equation}
-\frac{z_{c,j}-z_j}{z_{c,j}}=\frac{1-g}{1+g\,k_{1,j}} .
-\end{equation}
-L'erreur est divisée par environ $1+k_{1,j}$, mais ne s'annule pas.
-Une erreur sur une seule roue se projette sur le mode $\theta$ : le robot tourne à vitesse constante,
-son cap dérive linéairement et l'écart latéral $d$ croît comme $t^2$.
-Par exemple, avec $g=0{,}8$ sur la roue BL et $k_{1}=2$, la simulation donne une dérive de cap d'environ $8^\circ$ en \SI{10}{s} à \SI{45}{RPM}.
-\textbf{La LQ seule doit donc dévier dès le départ} : elle sert de référence pour mesurer ce qu'apporte l'action intégrale.
+La commande LQ est optimale \emph{pour le critère et le modèle choisis}. Trois points résument ce qu'elle peut et ne peut pas faire sur le robot.
 
-\paragraph{Réglage retenu.}
+\paragraph{1. Elle corrige les écarts passagers de vitesse.}
+Si une roue est freinée un instant (choc, irrégularité du sol), l'erreur $e_j$ revient à zéro
+en environ $3/|\lambda_j|$, soit \SI{0{,}15}{s} pour $k_1=2$. La LQ remplit donc bien son rôle de régulateur de vitesse.
+
+\paragraph{2. Elle ne supprime pas une erreur de vitesse permanente.}
+Une perturbation \emph{constante} laisse une erreur : frottement de la roue BL, polynôme $P_i^{-1}$ imparfait,
+batterie qui faiblit, sol en pente. Supposons que la roue réelle ait un gain statique $g\neq1$ au lieu de 1.
+En régime permanent, $z=g\rho$ et l'on trouve
+\begin{equation}
+\frac{z_{c}-z}{z_{c}}=\frac{1-g}{1+g\,k_{1}} .
+\end{equation}
+L'erreur est divisée par environ $1+k_1$, mais elle n'est jamais nulle :
+un retour d'état proportionnel ne contient pas d'intégrateur. C'est vrai pour toute commande LQ, quel que soit le réglage.
+
+\paragraph{3. Elle ne voit pas le cap ni l'écart latéral.}
+L'état de la LQ ne contient que des \emph{vitesses} ($e_x,e_y,e_\theta,e_t$). Le cap, lui, est l'intégrale de la vitesse de rotation :
+\begin{equation}
+\theta(t)-\theta_0=\frac{1}{c_\theta}\int_0^t z_\theta\,\mathrm dt .
+\end{equation}
+\begin{itemize}
+\item Une petite erreur permanente sur $z_\theta$ (point 2) fait tourner le robot lentement mais sans fin : le cap dérive linéairement
+et l'écart latéral $d$ croît comme le carré de la distance parcourue.
+\item Si le robot pivote un instant (roue qui patine sur un sol glissant), la LQ remet les vitesses à la consigne,
+mais l'erreur de cap reste : pour la LQ, l'état est revenu à l'équilibre.
+\end{itemize}
+
+\paragraph{Ordre de grandeur.}
+Roue BL \SI{3}{\%} plus faible que ne le prévoit son polynôme, consigne \SI{45}{RPM} (\SI{0{,}15}{m/s}), les trois autres roues exactes :
+\begin{center}
+\begin{tabular}{lccccc}
+\toprule
+Commande & $Q_1/R$ & $k_1$ & Erreur sur BL (RPM) & Dérive de cap & Écart latéral à \SI{6}{m}\\
+\midrule
+Anticipation seule & 0 & 0 & 1,35 & $2{,}2^\circ$/m & \SI{63}{cm}\\
+LQ & 3 & 1 & 0,69 & $1{,}1^\circ$/m & \SI{32}{cm}\\
+LQ (réglage retenu) & 8 & 2 & 0,46 & $0{,}7^\circ$/m & \SI{21}{cm}\\
+LQ & 15 & 3 & 0,35 & $0{,}55^\circ$/m & \SI{16}{cm}\\
+LQI (section~\ref{sec:lqi}) & -- & -- & 0 & 0 & 0\\
+\bottomrule
+\end{tabular}
+\end{center}
+Une erreur de \SI{1}{\%} sur la vitesse d'une seule roue suffit pour écarter le robot de plusieurs centimètres par mètre.
+
+\paragraph{Conclusion.}
+La LQ seule \emph{réduit} la déviation par rapport à l'anticipation seule, d'autant plus que $Q_1/R$ est grand, mais elle ne peut pas l'\emph{annuler} :
+ce n'est pas un défaut de réglage, c'est la conséquence du choix de l'état (des vitesses, pas des positions).
+Pour supprimer la déviation, il faut que le cap et l'écart latéral fassent partie de l'état.
+C'est exactement ce que fait l'état intégral $q_j$, qui est une position (section~\ref{sec:aug}) : c'est la commande LQI de la section~\ref{sec:lqi}.
+Aux essais, on attend donc avec \texttt{asserv lq} une déviation lente et régulière, plus faible qu'avec l'anticipation seule,
+et aucune déviation durable avec \texttt{asserv lqi}.
+
+\subsection{Réglage retenu}
+
 $Q_{1,j}/R_j=8$ pour tous les modes, d'où $k_{1,j}=2$ et $\lambda_j=\SI{-19{,}4}{rad/s}$ pour $\tau=\SI{0{,}155}{s}$.
-Avec un retard de mesure $h/2=\SI{0{,}05}{s}$, la boucle $k_1/(1+\tau s)$ coupe le gain unité à \SI{11{,}2}{rad/s},
-avec une marge de phase d'environ $88^\circ$. On peut augmenter $Q_{1,j}$ pour réduire l'erreur statique,
-au prix d'une commande plus nerveuse et plus sensible au bruit des encodeurs.
+La mesure des encodeurs introduit un retard d'environ $h/2=\SI{0{,}05}{s}$.
+Avec ce retard, la boucle $k_1/(1+\tau s)$ coupe le gain unité à \SI{11{,}2}{rad/s} avec une marge de phase d'environ $88^\circ$ :
+la boucle est très robuste.
+
+\subsection{Modifier les poids dans \texttt{robot\_config.py}}\label{sec:lq-poids}
+
+Les poids sont dans \texttt{robot\_ws/src/robot/robot/robot\_config.py} :
+\begin{verbatim}
+LQ_R = 1.0              # poids R de la commande (commun à LQ et LQI)
+LQ_Q1 = {               # poids Q1 de l'erreur de vitesse, un par mode
+    "x": 8.0, "y": 8.0, "theta": 8.0, "t": 8.0,
+}
+\end{verbatim}
+
+\paragraph{Règles.}
+\begin{itemize}
+\item Seul le rapport $Q_1/R$ compte : laisser \texttt{LQ\_R = 1.0} et ne modifier que \texttt{LQ\_Q1}.
+\item Chaque mode a son propre poids. Pour réduire la déviation, augmenter d'abord \texttt{"theta"}, puis \texttt{"y"}.
+\item Le tableau ci-dessous donne le gain et le pôle obtenus ($\tau=\SI{0{,}155}{s}$).
+  Au-delà de $Q_1/R\approx15$, la commande devient sensible au bruit des encodeurs, risque de faire saturer les PWM,
+  et la marge de phase descend sous $60^\circ$.
+\end{itemize}
+\begin{center}
+\begin{tabular}{cccl}
+\toprule
+$Q_1/R$ & $k_1$ & Pôle (rad/s) & Effet\\
+\midrule
+3 & 1 & $-12{,}9$ & doux, erreur divisée par 2\\
+8 & 2 & $-19{,}4$ & réglage retenu, erreur divisée par 3\\
+15 & 3 & $-25{,}8$ & raide, erreur divisée par 4\\
+24 & 4 & $-32{,}3$ & limite : marge de phase $\approx33^\circ$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Procédure.}
+\begin{enumerate}
+\item Modifier les valeurs dans \texttt{robot\_config.py} et enregistrer.
+\item Recompiler sur la Raspberry Pi :
+\begin{verbatim}
+cd ~/Navigation/robot_ws
+colcon build --packages-select robot
+source install/setup.bash
+\end{verbatim}
+\item Relancer le robot (\texttt{ros2 launch robot robot\_launch.py}) et la console.
+\item Vérifier dans la console : \texttt{asserv lq} puis \texttt{printpid}, qui affiche les poids et les gains $k_1$.
+\end{enumerate}
+Pour essayer une valeur sans recompiler : \texttt{asserv lq} puis \texttt{setq1 theta 15} dans la console.
+Le gain est recalculé immédiatement, mais la valeur est perdue au redémarrage :
+il faut reporter dans \texttt{robot\_config.py} celle qui convient.
 
 %==================================================================
 \section{Commande LQI (LQ avec action intégrale)}\label{sec:lqi}
@@ -682,11 +836,31 @@ La LQI met davantage de poids sur l'erreur de vitesse ($k_1$ plus grand) : la co
 et les pôles sont réels (pas d'oscillation du mode lui-même).
 Le dépassement à la mise en vitesse dû à l'anticipation $(1+k_{1,j})z_{c,j}$ reste présent, comme avec \texttt{state}.
 
-\paragraph{Dans le code.}
-\texttt{gains\_from\_lq} et \texttt{gains\_from\_lqi} (\texttt{state\_feedback.py}) ;
-poids \texttt{LQ\_R}, \texttt{LQ\_Q1}, \texttt{LQI\_Q1}, \texttt{LQI\_Q2} (\texttt{robot\_config.py}).
-Dans la console : \texttt{asserv lq}, \texttt{asserv lqi} ; puis \texttt{setq1}, \texttt{setq2}, \texttt{setr}
-(qui règlent $Q_{1,j}$, $Q_{2,j}$, $R_j$ du correcteur actif et recalculent $k_{1,j}$, $k_{2,j}$).
+\paragraph{Modifier les poids de la LQI.}
+Même fichier, même procédure qu'en section~\ref{sec:lq-poids} (\texttt{R} reste \texttt{LQ\_R = 1.0}) :
+\begin{verbatim}
+LQI_Q1 = {"x": 1.0, "y": 1.0, "theta": 1.0, "t": 1.0}      # erreur de vitesse
+LQI_Q2 = {"x": 25.0, "y": 36.0, "theta": 36.0, "t": 25.0}  # intégrale (position)
+\end{verbatim}
+\begin{itemize}
+\item \texttt{LQI\_Q2} règle la rapidité de correction de la position : $k_2=\sqrt{Q_2/R}$ et $\omega_0=\sqrt{k_2/\tau}$.
+  Pour corriger plus vite le cap et l'écart latéral, augmenter \texttt{"theta"} et \texttt{"y"}.
+\item \texttt{LQI\_Q1} ajoute de l'amortissement. Des valeurs entre 0 et 4 suffisent.
+\item Ne pas dépasser $Q_2/R\approx100$ : au-delà de $\omega_0\approx\SI{8}{rad/s}$, le retard des encodeurs fait osciller le robot (essais avec \texttt{setpole}).
+\end{itemize}
+\begin{center}
+\begin{tabular}{cccc}
+\toprule
+$Q_2/R$ & $k_2$ (s$^{-1}$) & $\omega_0$ (rad/s) & Effet\\
+\midrule
+16 & 4 & 5,1 & correction lente\\
+36 & 6 & 6,2 & réglage retenu pour $y$ et $\theta$\\
+64 & 8 & 7,2 & correction rapide\\
+100 & 10 & 8,0 & limite\\
+\bottomrule
+\end{tabular}
+\end{center}
+Vérification : \texttt{asserv lqi} puis \texttt{printpid}. Essai sans recompiler : \texttt{setq2 theta 64} (perdu au redémarrage).
 
 %==================================================================
 \section{Mesurer $q_\theta$ et $q_y$ avec la pose du robot}\label{sec:pose}
