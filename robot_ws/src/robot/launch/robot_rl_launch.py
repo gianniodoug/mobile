@@ -8,6 +8,8 @@ Arguments (besides the serial ports):
     safety                  true/false, safety filter on the commands (keep true on the robot)
     lidar_angle_offset_deg  LiDAR calibration: robot angle = sign * scan angle + offset
     lidar_angle_sign        1.0 or -1.0
+    min_rpm                 smallest wheel speed sent (rpm); 0.0 = off. Use e.g. 30.0 if the
+                            wheels do not turn at low speed (motor dead zone) near obstacles
     policy_path             trained policy (.npz); default: the one installed with the package
 """
 from launch import LaunchDescription
@@ -26,6 +28,7 @@ def generate_launch_description():
         DeclareLaunchArgument('lidar_angle_offset_deg', default_value='0.0', description='LiDAR angle offset (deg)'),
         DeclareLaunchArgument('lidar_angle_sign', default_value='1.0', description='LiDAR angle sign (1 or -1)'),
         DeclareLaunchArgument('policy_path', default_value='', description='policy .npz (empty = installed one)'),
+        DeclareLaunchArgument('min_rpm', default_value='0.0', description='minimum wheel rpm sent, 0.0 = off'),
     ]
 
     rplidar_driver = Node(
@@ -47,6 +50,7 @@ def generate_launch_description():
         'safety': LaunchConfiguration('safety'),
         'lidar_angle_offset_deg': LaunchConfiguration('lidar_angle_offset_deg'),
         'lidar_angle_sign': LaunchConfiguration('lidar_angle_sign'),
+        'min_rpm': LaunchConfiguration('min_rpm'),
     }
     # policy_path is only passed when given, so the node keeps its default otherwise
     has_policy = PythonExpression(["'", LaunchConfiguration('policy_path'), "' != ''"])
