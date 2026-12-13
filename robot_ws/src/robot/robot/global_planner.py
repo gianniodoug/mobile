@@ -29,8 +29,8 @@ class Global_Planner(SteadyNode):
         self.robot_y = 0.0
         self.robot_theta = 0.0
 
-        self.goal_x = DEFAULT_GOAL_X
-        self.goal_y = DEFAULT_GOAL_Y
+        self.goal_x = None
+        self.goal_y = None
 
         self.grid = None
         self.map_res = 0.0
@@ -57,7 +57,7 @@ class Global_Planner(SteadyNode):
         self.map_origin_y = msg.info.origin.position.y
 
     def plan_callback(self):
-        if self.grid is None:
+        if self.grid is None or self.goal_x is None:
             return
         r = math.ceil((DWA_ROBOT_RADIUS + DWA_OBSTACLE_MARGIN + PLANNER_EXTRA) / self.map_res)
         
