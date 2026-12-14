@@ -1,6 +1,7 @@
 "The A* global planner for our robot"
 from robot.steady_node import SteadyNode
 import rclpy
+from robot.robot_config import MAX_RPM, WHEEL_RADIUS, AUTO_LOOP_HZ, LIDAR_PERIOD
 from nav_msgs.msg import Path, OccupancyGrid
 from geometry_msgs.msg import Pose2D, Point, PoseStamped
 from rclpy.qos import QoSProfile, QoSReliabilityPolicy, QoSDurabilityPolicy
@@ -16,7 +17,14 @@ map_qos = QoSProfile(depth=1,
 
 CONSIDERED_OCCUPIED = 65
 
-PLANNER_EXTRA = 0.15
+# PLANNER_EXTRA = 0.15        # marge supplémentaire qui ne sert qu'à A*
+
+# On calcule la marge PLANNER_EXTRA avec les paramètres du robot plutôt
+V_MAX = MAX_RPM * 2 * math.pi / 60 * WHEEL_RADIUS            # 70 RPM -> 0,238 m/s
+PLANNER_EXTRA = V_MAX * (LIDAR_PERIOD + 1.0 / AUTO_LOOP_HZ)  
+# marge liée à la vitesse maximale
+# AUTO_LOOP_HZ est la fréquence de la boucle de navigation automatique.
+
 
 
 

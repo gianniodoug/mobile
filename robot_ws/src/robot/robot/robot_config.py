@@ -63,6 +63,7 @@ RPMS_UPDATING_PERIOD = 0.1 # Période de l'update des RPMs par les encodeurs
 BAUDRATE = 115200
 ARDUINO_CONNECT_PERIOD = 1  #time between each attempt to connect to the arduino
 #Just for your information, the lidar baudrate is 460800
+LIDAR_PERIOD = 0.1          # Période d'un tour du RPLidar C1 (~10 Hz) (s)
 
 # -- Automatic --
 K_ATT                 = 8.0            # Gain du champ attractif #1.5
@@ -115,7 +116,7 @@ GEAR_RATIO   = 1.0   # Rapport de réduction (1.0 = RPM moteur == RPM roue)
 
 # -- Paramètres des actionneurs --
 MAX_RPM = 70.0  # RPM maximum envoyé aux roues (même échelle que la console). Au sol, PWM 255 donne ~117 RPM sur la roue la plus faible (BR)
-MIN_RPM = 60.0   # RPM minimum envoyé aux roues. Au sol, une roue à l'arrêt ne démarre que vers PWM 145, soit ~55 RPM : en dessous, elle ne tourne pas
+MIN_RPM = 60.0  # RPM minimum envoyé aux roues. Au sol, une roue à l'arrêt ne démarre que vers PWM 145, soit ~55 RPM : en dessous, elle ne tourne pas
 
 
 # -- Paramètres du Lidar --
@@ -127,9 +128,11 @@ LIDAR_OBSTACLE_RANGE = 2.0   # Distance en dessous de laquelle un point est un "
 # -- Noeud de Navigation Automatic (Navigation DWA) --
 
 # Limites cinématiques du robot
-DWA_MAX_VX = 0.5  # m/s   vitesse longitudinale max
-DWA_MAX_VY = 0.5  # m/s   vitesse latérale max car Robot holonome
-DWA_MAX_WZ = 1.0  # rad/s vitesse de rotation max
+# Vitesse réelle du robot quand les roues tournent à MAX_RPM : 70 RPM -> 0,238 m/s
+# (avant : 0,5 m/s fixe, que le robot n'atteignait pas)
+DWA_MAX_VX = MAX_RPM * 2 * math.pi / 60 * WHEEL_RADIUS   # m/s   vitesse longitudinale max
+DWA_MAX_VY = DWA_MAX_VX                                  # m/s   vitesse latérale max car Robot holonome
+DWA_MAX_WZ = DWA_MAX_VX / (LX + LY)                     # rad/s vitesse de rotation max (70 RPM -> 1,19 rad/s ; avant : 1,0 fixe)
 DWA_MAX_ACC_V = 1.0  # m/s²  accélération linéaire max
 DWA_MAX_ACC_W = 2.0  # rad/s² accélération angulaire max
 
