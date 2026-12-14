@@ -115,7 +115,7 @@ GEAR_RATIO   = 1.0   # Rapport de réduction (1.0 = RPM moteur == RPM roue)
 
 
 # -- Paramètres des actionneurs --
-MAX_RPM = 70.0  # RPM maximum envoyé aux roues (même échelle que la console). Au sol, PWM 255 donne ~117 RPM sur la roue la plus faible (BR)
+MAX_RPM = 80.0  # RPM maximum envoyé aux roues (même échelle que la console). Au sol, PWM 255 donne ~117 RPM sur la roue la plus faible (BR)
 MIN_RPM = 60.0  # RPM minimum envoyé aux roues. Au sol, une roue à l'arrêt ne démarre que vers PWM 145, soit ~55 RPM : en dessous, elle ne tourne pas
 
 
