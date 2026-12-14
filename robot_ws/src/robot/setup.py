@@ -30,7 +30,8 @@ setup(
             'localization = robot.localization:main',
             'encoders = robot.encoders:main',
             'global_planner = robot.global_planner:main',
-            'fake_map = robot.fake_map:main'
+            'fake_map = robot.fake_map:main',
+            'explorer = robot.explorer:main'
         ],
     },
 )
