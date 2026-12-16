@@ -1,6 +1,6 @@
 # kalimera
 import numpy as np
-from robot.frontier import find_frontiers
+from robot.frontier import find_frontiers, reach_dist
 from pathlib import Path
 
 DATA = Path(__file__).parent / "data"
@@ -54,11 +54,21 @@ def load_npz_map (path):
 
 def test_real_map_2511 ():
     # the room mapped by the robot on 25/11
-    grid = load_npz_map (DATA / "map_20261125_220116.npz")
-
+    grid = load_npz_map (DATA / "map_20261125_220116.npz")    
     # without size filter: 17 clusters, most of them holes of 1-3 cells in the walls
     assert len(find_frontiers (grid, 35, 1)) == 17
     # min_size 8 keeps the 5 big ones (the leaked rays), the reachability check will remove them later
     assert len(find_frontiers (grid, 35, 8)) == 5
 
 #-----------------------------------------------------------------------------------------------------------
+
+
+
+def test_empty_grid():
+    grid = np.full((12, 12), True)
+
+    distances = reach_dist(grid, (0, 0))
+
+    assert distances[9, 9] == 9
+    assert distances[0, 0] == 0
+    assert np.all(np.isfinite(distances))
