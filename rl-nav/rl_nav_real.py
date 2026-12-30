@@ -71,9 +71,9 @@ def make_safety(env, arc=False):
 
 def train(updates=4000, n_envs=64, horizon=32, lam=0.9, gamma=0.99, seed=0, out=None, verbose=True,
           realistic=True, init=None, v2=False, action_mode="vxvy", min_rpm=0.0, train_safety=False,
-          arc_safety=False, reverse_cost=0.0):
+          arc_safety=False, reverse_cost=0.0, goal_tol=0.2, arrival=0.0):
     env = RealNavEnv(n_envs, seed=seed, realistic=realistic, v2=v2, action_mode=action_mode, min_rpm=min_rpm,
-                     reverse_cost=reverse_cost)
+                     reverse_cost=reverse_cost, goal_tol=goal_tol, arrival=arrival)
     sf = make_safety(env, arc_safety) if train_safety else None   # learn with the safety filter in the loop
     agent = Agent(env.obs_dim, seed=seed)
     if init:                                    # optional warm start from an existing policy
@@ -143,13 +143,16 @@ def train(updates=4000, n_envs=64, horizon=32, lam=0.9, gamma=0.99, seed=0, out=
 # ------------------------------------------------------------------ evaluation
 
 def evaluate(policy, episodes=500, seed=123, difficulty=1.0, realistic=True, safety=False, v2=False,
-             action_mode="vxvy", min_rpm=0.0, arc_safety=False, reverse_cost=0.0):
-    """policy: callable obs (N, OBS_DIM) -> action (N, 2). Returns a dict of metrics."""
-    env = RealNavEnv(episodes, seed=seed, realistic=realistic, v2=v2, action_mode=action_mode, min_rpm=min_rpm)
+             action_mode="vxvy", min_rpm=0.0, arc_safety=False, reverse_cost=0.0, goal_tol=0.2, arrival=0.0):
+    """policy: callable obs (N, OBS_DIM) -> action (N, 2). Returns a dict of metrics.
+    orbit = timeouts that passed less than 0.4 m from the goal (the robot circles around it)."""
+    env = RealNavEnv(episodes, seed=seed, realistic=realistic, v2=v2, action_mode=action_mode, min_rpm=min_rpm,
+                     goal_tol=goal_tol, arrival=arrival)
     env.reset(np.arange(episodes), difficulty)
     ok = np.zeros(episodes, dtype=bool); crash = np.zeros(episodes, dtype=bool)
     alive = np.ones(episodes, dtype=bool); steps = np.zeros(episodes)
     d0 = env.prev_d.copy(); path = np.zeros(episodes); min_clear = np.full(episodes, np.inf)
+    d_min = d0.copy()
     sf = make_safety(env, arc_safety) if safety else None
     for _ in range(env.max_steps):
         obs = env.observe()
@@ -157,6 +160,7 @@ def evaluate(policy, episodes=500, seed=123, difficulty=1.0, realistic=True, saf
         _, term, trunc, reached, c = env.step(policy(obs), safety=sf)
         path += np.where(alive, np.linalg.norm(env.pos - before, axis=1), 0.0)
         min_clear = np.where(alive, np.minimum(min_clear, env.clearance() - env.radius), min_clear)
+        d_min = np.where(alive, np.minimum(d_min, np.linalg.norm(env.goal - env.pos, axis=1)), d_min)
         steps += alive
         ok |= alive & reached; crash |= alive & c
         alive &= ~(term | trunc)
@@ -166,7 +170,8 @@ def evaluate(policy, episodes=500, seed=123, difficulty=1.0, realistic=True, saf
     return dict(success=float(ok.mean()), collision=float(crash.mean()), timeout=float(1 - ok.mean() - crash.mean()),
                 time_s=float(steps[ok].mean() * env.dt) if ok.any() else float("nan"),
                 efficiency=float(np.nanmean(eff)) if ok.any() else float("nan"),
-                min_clearance_m=float(np.median(min_clear)))
+                min_clearance_m=float(np.median(min_clear)),
+                orbit=float((~ok & ~crash & (d_min < 0.4)).mean()))
 
 
 def save_policy(agent, path, action_mode="vxvy", min_rpm=0.0, arc_safety=False):
@@ -207,7 +212,7 @@ def save_json(name, data):
 
 def fmt(r):
     return (f"success {r['success'] * 100:5.1f}%  collision {r['collision'] * 100:5.1f}%  timeout {r['timeout'] * 100:5.1f}%  "
-            f"time {r['time_s']:4.1f}s  efficiency {r['efficiency']:.2f}")
+            f"time {r['time_s']:4.1f}s  efficiency {r['efficiency']:.2f}  orbit {r.get('orbit', float('nan')) * 100:4.1f}%")
 
 
 # ------------------------------------------------------------------ demo scenes
@@ -322,9 +327,13 @@ def main():
     ap.add_argument("--arc-safety", action="store_true",
                     help="safety filter that also checks where the robot is turning (safety_filter_arc)")
     ap.add_argument("--reverse-cost", type=float, default=0.0, help="reward cost for driving backwards (vxwz)")
+    ap.add_argument("--goal-tol", type=float, default=0.2,
+                    help="goal reached below this distance (m); rl_controller.py uses 0.15")
+    ap.add_argument("--arrival", type=float, default=0.0,
+                    help="v2 training: fraction of episodes that start near the goal, goal to the side")
     a = ap.parse_args()
     realistic = not a.ideal
-    sim = dict(v2=a.v2, action_mode=a.action, min_rpm=a.min_rpm, arc_safety=a.arc_safety)
+    sim = dict(v2=a.v2, action_mode=a.action, min_rpm=a.min_rpm, arc_safety=a.arc_safety, goal_tol=a.goal_tol)
 
     if a.cmd == "selftest":
         sys.exit(0 if selftest() else 1)
@@ -332,14 +341,18 @@ def main():
     if a.cmd == "train":
         ag, curve = train(a.updates, a.envs, lam=a.lam, gamma=a.gamma, seed=a.seed, out=a.policy,
                           realistic=realistic, init=a.init or None, train_safety=a.train_safety,
-                          reverse_cost=a.reverse_cost, **sim)
+                          reverse_cost=a.reverse_cost, arrival=a.arrival, **sim)
         res = {"no_safety": evaluate(deterministic(ag), a.episodes, realistic=realistic, **sim),
                "safety": evaluate(deterministic(ag), a.episodes, realistic=realistic, safety=True, **sim)}
         print("evaluation without safety filter:", fmt(res["no_safety"]))
         print("evaluation with    safety filter:", fmt(res["safety"]))
+        if a.v2:      # arrival scenes only: does the robot reach a goal close and to the side?
+            res["arrival_safety"] = evaluate(deterministic(ag), a.episodes, realistic=realistic, safety=True,
+                                             arrival=1.0, **sim)
+            print("arrival scenes, safety filter:  ", fmt(res["arrival_safety"]))
         save_json(f"train_{os.path.splitext(os.path.basename(a.policy))[0]}.json",
                   dict(lam=a.lam, seed=a.seed, updates=a.updates, realistic=realistic, curve=curve, eval=res,
-                       train_safety=a.train_safety, reverse_cost=a.reverse_cost, **sim))
+                       train_safety=a.train_safety, reverse_cost=a.reverse_cost, arrival=a.arrival, **sim))
 
     elif a.cmd == "eval":
         ag = Agent.load(a.policy, rl_policy.OBS_DIM)
@@ -351,9 +364,13 @@ def main():
         for name, real, v2 in (("ideal_sim", False, False), ("realistic_sim", True, False), ("v2_sim", True, True)):
             for sname, sf in (("no_safety", False), ("safety", True)):
                 r = evaluate(deterministic(ag), a.episodes, realistic=real, safety=sf, v2=v2, action_mode=mode,
-                             min_rpm=mrpm if v2 else 0.0, arc_safety=arc)
+                             min_rpm=mrpm if v2 else 0.0, arc_safety=arc, goal_tol=a.goal_tol)
                 out[f"{name}/{sname}"] = r
                 print(f"{name:14s} {sname:9s} {fmt(r)}", flush=True)
+        r = evaluate(deterministic(ag), a.episodes, realistic=True, safety=True, v2=True, action_mode=mode,
+                     min_rpm=mrpm, arc_safety=arc, goal_tol=a.goal_tol, arrival=1.0)
+        out["v2_sim_arrival/safety"] = r
+        print(f"{'v2_arrival':14s} {'safety':9s} {fmt(r)}", flush=True)
         save_json(f"eval_{os.path.splitext(os.path.basename(a.policy))[0]}.json", out)
 
     elif a.cmd == "compare":

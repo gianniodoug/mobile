@@ -59,13 +59,17 @@ class RealNavEnv:
 
     def __init__(self, n, seed=0, realistic=True, radius=0.17, goal_tol=0.2, dt=0.1, max_steps=300,
                  n_circles=4, n_walls=12, v2=False, action_mode="vxvy", min_rpm=0.0,
-                 reverse_cost=0.0):
+                 reverse_cost=0.0, arrival=0.0):
         assert action_mode in ("vxvy", "vxwz")
         self.n, self.dt, self.radius, self.goal_tol, self.max_steps = n, dt, radius, goal_tol, max_steps
         self.realistic = realistic
         self.v2, self.action_mode = v2, action_mode
         self.min_rpm = min_rpm          # dead-zone compensation, same as the min_rpm parameter of the node
         self.reverse_cost = reverse_cost  # reward cost for driving backwards ("vxwz" only)
+        # v2 only: fraction of "arrival" episodes, which start close to the goal (0.3-1 m) with the
+        # goal 30-120 degrees to the side and the robot already moving, to learn to reach the goal
+        # without circling around it
+        self.arrival = arrival
         self.vmax = rl_policy.VMAX
         self.obs_dim = rl_policy.OBS_DIM
         self.rng = np.random.default_rng(seed)
@@ -153,6 +157,10 @@ class RealNavEnv:
         s, g = np.zeros((m, 2)), np.zeros((m, 2))
         cen, rad = np.full((m, self.K, 2), 100.0), np.zeros((m, self.K))
         seg = np.full((m, self.S, 4), 100.0)
+        th_arr = np.zeros(m)
+        arr_all = np.zeros(m, dtype=bool)
+        if self.v2 and self.arrival > 0:
+            arr_all = rng.random(m) < self.arrival       # decided once, kept through the retries
         todo = np.arange(m)
         for _ in range(100):
             k = len(todo)
@@ -166,6 +174,13 @@ class RealNavEnv:
                 side = rng.choice([-1.0, 1.0], k)
                 wall_c = side * (h[:, 0] - rng.uniform(0.45, 0.8, k))
                 go[near, ax_[near]] = wall_c[near]
+            arr = arr_all[todo]
+            if arr.any():
+                dist = rng.uniform(0.3, 1.0, k)
+                phi = rng.uniform(-np.pi, np.pi, k)                   # direction start -> goal
+                beta = rng.choice([-1.0, 1.0], k) * np.radians(rng.uniform(30.0, 120.0, k))
+                st = np.where(arr[:, None], go - dist[:, None] * np.stack([np.cos(phi), np.sin(phi)], 1), st)
+                th_arr[todo] = phi - beta                             # goal at angle beta from the heading
             vec = go - st
             L = np.linalg.norm(vec, axis=1, keepdims=True) + 1e-9
             u = vec / L
@@ -206,7 +221,8 @@ class RealNavEnv:
                 for i, p in enumerate(parts):
                     sg[:, 4 + 4 * j + i] = np.where(act[:, None], p, 100.0)
             ok = (self._clearance(st, ce, ra, sg) > self.radius + 0.25) \
-                & (self._clearance(go, ce, ra, sg) > self.radius + 0.25) & (L[:, 0] > 1.5)
+                & (self._clearance(go, ce, ra, sg) > self.radius + 0.25) \
+                & ((L[:, 0] > 1.5) | (arr & (np.abs(st).max(axis=1) < h[:, 0] - 0.3)))
             s[todo], g[todo], cen[todo], rad[todo], seg[todo] = st, go, ce, ra, sg
             todo = todo[~ok]
             if len(todo) == 0:
@@ -218,6 +234,13 @@ class RealNavEnv:
         self.v_act[idx] = 0.0
         self.prev_a[idx] = 0.0
         self.queue[idx] = 0.0
+        if self.v2 and self.arrival > 0 and arr_all.any():
+            a_idx = idx[arr_all]
+            self.theta[a_idx] = np.arctan2(np.sin(th_arr[arr_all]), np.cos(th_arr[arr_all]))
+            vf = rng.uniform(0.2, 1.0, len(a_idx)) * self.vmax           # already driving forward
+            self.v_act[a_idx, 0] = vf
+            self.queue[a_idx, :, 0] = vf[:, None]
+            self.prev_a[a_idx, 0] = vf / self.vmax
         self.t[idx] = 0
         self.prev_d[idx] = np.linalg.norm(g - s, axis=1)
         if self.realistic and self.v2:
