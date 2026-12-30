@@ -188,15 +188,23 @@ class RLController(SteadyNode):
         if self.theta_ref is None:
             self.theta_ref = th
         gx, gy = self.goal
-        if math.hypot(gx - x, gy - y) < self.goal_tol:
+        # a fresh A* path that ends at the goal: the policy follows it and aims at its last point,
+        # which is snapped to the planner grid (up to a few cm from the goal)
+        path_ok = (self.path is not None and now - self.t_path < self.path_timeout
+                   and math.hypot(self.path[-1, 0] - gx, self.path[-1, 1] - gy) < 0.2)
+        # goal reached near the goal OR near the last path point, so that the stop test uses the
+        # same point the policy is driving to
+        d_goal = math.hypot(gx - x, gy - y)
+        if path_ok:
+            d_goal = min(d_goal, math.hypot(self.path[-1, 0] - x, self.path[-1, 1] - y))
+        if d_goal < self.goal_tol:
             self.get_logger().info("goal reached")
             self.stop()
             self.active = False
             self._close_log()
             return
         tx, ty = gx, gy
-        if (self.path is not None and now - self.t_path < self.path_timeout
-                and math.hypot(self.path[-1, 0] - gx, self.path[-1, 1] - gy) < 0.2):
+        if path_ok:
             tx, ty = lookahead_point(self.path, x, y, self.lookahead)
 
         goal_rob = np.array(rl_policy.rotate_to_robot(tx - x, ty - y, th))
