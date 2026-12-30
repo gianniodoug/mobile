@@ -14,6 +14,18 @@ Commands (from the rl-nav folder):
     python rl_nav_real.py run --policy policy_real.npz --scene u --png u_trap.png
     python rl_nav_real.py selftest
 
+Version 2 (January 2027): add --v2 for the simulator with the wheel model measured on the real
+robot (dead zone, low lateral gain, delays), and --action vxwz for a policy that commands forward
+speed and rotation instead of forward and lateral speed:
+    python rl_nav_real.py train --v2 --action vxwz --updates 8000 --seed 0 --policy policy_vxwz.npz
+    python rl_nav_real.py eval  --policy policy_vxwz.npz          # action mode read from the file
+    python rl_nav_real.py eval  --policy policy_mio.npz           # old policy, now also in the v2 sim
+    # with dead-zone compensation (min_rpm, as on the robot) and the safety filter during training:
+    python rl_nav_real.py train --v2 --action vxwz --min-rpm 40 --train-safety --updates 8000 --policy policy_vxwz.npz
+    # + safety filter that follows the turn, and a small cost for driving backwards:
+    python rl_nav_real.py train --v2 --action vxwz --min-rpm 40 --train-safety --arc-safety --reverse-cost 0.02 \
+                                --updates 8000 --policy policy_vxwz.npz
+
 Results of each command are also written as JSON in results/ (used by plot_results.py).
 """
 import argparse
@@ -27,21 +39,42 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from rl_nav import Agent  # noqa: E402  (same network and optimiser as the original prototype)
-from sim_real import RealNavEnv, rl_policy  # noqa: E402
+from sim_real import RealNavEnv, RPM_PER_MPS, rl_policy  # noqa: E402
 
 RESULTS = os.path.join(HERE, "results")
 
 
-def make_safety(env):
-    """Safety filter as used on the robot, fed with the sectors the policy just saw."""
-    return lambda v: rl_policy.safety_filter(v, env.last_sectors, robot_radius=env.radius)[0]
+def make_safety(env, arc=False):
+    """Safety filter as used on the robot, fed with the sectors the policy just saw.
+    Takes and returns the (n, 3) body command (vx, vy, wz); only the translation is changed.
+    arc=True: the filter also checks the directions the robot is turning towards, and (with
+    min_rpm) stops the translation instead of letting the robot creep at the minimum speed."""
+    def f(v):
+        out = v.copy()
+        if arc:
+            out[:, :2] = rl_policy.safety_filter_arc(v[:, :2], v[:, 2], env.last_sectors, robot_radius=env.radius)[0]
+            if env.min_rpm > 0:
+                # with min_rpm a slowed-down command is pushed back up to the minimum wheel speed
+                # (about 0.14 m/s for 40 rpm), so the robot would keep creeping towards the
+                # obstacle: below that speed the filter stops the translation instead.
+                v_min = env.min_rpm / RPM_PER_MPS
+                sp = np.linalg.norm(out[:, :2], axis=1)
+                creep = (sp < np.linalg.norm(v[:, :2], axis=1) - 1e-9) & (sp < v_min)
+                out[creep, :2] = 0.0
+        else:
+            out[:, :2] = rl_policy.safety_filter(v[:, :2], env.last_sectors, robot_radius=env.radius)[0]
+        return out
+    return f
 
 
 # ------------------------------------------------------------------ training
 
 def train(updates=4000, n_envs=64, horizon=32, lam=0.9, gamma=0.99, seed=0, out=None, verbose=True,
-          realistic=True, init=None):
-    env = RealNavEnv(n_envs, seed=seed, realistic=realistic)
+          realistic=True, init=None, v2=False, action_mode="vxvy", min_rpm=0.0, train_safety=False,
+          arc_safety=False, reverse_cost=0.0):
+    env = RealNavEnv(n_envs, seed=seed, realistic=realistic, v2=v2, action_mode=action_mode, min_rpm=min_rpm,
+                     reverse_cost=reverse_cost)
+    sf = make_safety(env, arc_safety) if train_safety else None   # learn with the safety filter in the loop
     agent = Agent(env.obs_dim, seed=seed)
     if init:                                    # optional warm start from an existing policy
         src = Agent.load(init, env.obs_dim)
@@ -62,7 +95,7 @@ def train(updates=4000, n_envs=64, horizon=32, lam=0.9, gamma=0.99, seed=0, out=
         for t in range(horizon):
             v = agent.value(obs)
             a = agent.act(obs, rng)
-            r, term, trunc, reached, crash = env.step(a)
+            r, term, trunc, reached, crash = env.step(a, safety=sf)
             ep_ret += r
             done = term | trunc
             nobs = env.observe()
@@ -101,7 +134,7 @@ def train(updates=4000, n_envs=64, horizon=32, lam=0.9, gamma=0.99, seed=0, out=
                       f"success={row['success'] * 100:5.1f}%  collision={row['collision'] * 100:5.1f}%  "
                       f"({time.time() - t0:.0f}s)", flush=True)
     if out:
-        agent.save(out)
+        save_policy(agent, out, action_mode, min_rpm, arc_safety)
         if verbose:
             print("policy saved:", out)
     return agent, curve
@@ -109,14 +142,15 @@ def train(updates=4000, n_envs=64, horizon=32, lam=0.9, gamma=0.99, seed=0, out=
 
 # ------------------------------------------------------------------ evaluation
 
-def evaluate(policy, episodes=500, seed=123, difficulty=1.0, realistic=True, safety=False):
+def evaluate(policy, episodes=500, seed=123, difficulty=1.0, realistic=True, safety=False, v2=False,
+             action_mode="vxvy", min_rpm=0.0, arc_safety=False, reverse_cost=0.0):
     """policy: callable obs (N, OBS_DIM) -> action (N, 2). Returns a dict of metrics."""
-    env = RealNavEnv(episodes, seed=seed, realistic=realistic)
+    env = RealNavEnv(episodes, seed=seed, realistic=realistic, v2=v2, action_mode=action_mode, min_rpm=min_rpm)
     env.reset(np.arange(episodes), difficulty)
     ok = np.zeros(episodes, dtype=bool); crash = np.zeros(episodes, dtype=bool)
     alive = np.ones(episodes, dtype=bool); steps = np.zeros(episodes)
     d0 = env.prev_d.copy(); path = np.zeros(episodes); min_clear = np.full(episodes, np.inf)
-    sf = make_safety(env) if safety else None
+    sf = make_safety(env, arc_safety) if safety else None
     for _ in range(env.max_steps):
         obs = env.observe()
         before = env.pos.copy()
@@ -133,6 +167,32 @@ def evaluate(policy, episodes=500, seed=123, difficulty=1.0, realistic=True, saf
                 time_s=float(steps[ok].mean() * env.dt) if ok.any() else float("nan"),
                 efficiency=float(np.nanmean(eff)) if ok.any() else float("nan"),
                 min_clearance_m=float(np.median(min_clear)))
+
+
+def save_policy(agent, path, action_mode="vxvy", min_rpm=0.0, arc_safety=False):
+    """Agent weights + the action mode (how the robot node must use the outputs) + the min_rpm
+    used in training (the value to give to the node)."""
+    agent.save(path)
+    with np.load(path) as z:
+        d = dict(z)
+    np.savez(path, action_mode=np.array(action_mode), min_rpm=np.array(float(min_rpm)),
+             arc_safety=np.array(bool(arc_safety)), **d)
+
+
+def policy_arc_safety(path):
+    with np.load(path) as z:
+        return bool(z["arc_safety"]) if "arc_safety" in z.files else False
+
+
+def policy_min_rpm(path):
+    with np.load(path) as z:
+        return float(z["min_rpm"]) if "min_rpm" in z.files else 0.0
+
+
+def policy_action_mode(path):
+    """'vxvy' for the policies trained before January 2027 (no action_mode stored)."""
+    with np.load(path) as z:
+        return str(z["action_mode"]) if "action_mode" in z.files else "vxvy"
 
 
 def deterministic(agent):
@@ -162,9 +222,10 @@ SCENES = {
 }
 
 
-def rollout(policy, scene, realistic=False, safety=True, seed=0):
+def rollout(policy, scene, realistic=False, safety=True, seed=0, v2=False, action_mode="vxvy", min_rpm=0.0):
     start, goal, circles, segments = SCENES[scene]
-    env = RealNavEnv(1, seed=seed, realistic=realistic, max_steps=400)
+    env = RealNavEnv(1, seed=seed, realistic=realistic, max_steps=400, v2=v2, action_mode=action_mode,
+                     min_rpm=min_rpm)
     env.set_scene(start, goal, circles, segments, theta=0.0, half=3.0)
     traj, result = [env.pos[0].copy()], "timeout"
     sf = make_safety(env) if safety else None
@@ -218,11 +279,18 @@ def selftest():
     v2, ch2 = rl_policy.safety_filter(np.array([-0.4, 0.0]), sect)      # moving away: unchanged
     c5 = (not ch2) and np.allclose(v2, [-0.4, 0.0])
     print("safety filter (slows towards obstacle, ignores motion away):", "OK" if c4 and c5 else "ERROR")
+    # arc filter: obstacle 0.35 m away at 45 deg on the left, full speed ahead while turning left
+    sect = np.full(rl_policy.N_SECTORS, 3.0); sect[3] = 0.35
+    v_straight, _ = rl_policy.safety_filter(np.array([0.4, 0.0]), sect)
+    v_arc, ch_arc = rl_policy.safety_filter_arc(np.array([0.4, 0.0]), 1.0, sect)
+    v_arc_r, _ = rl_policy.safety_filter_arc(np.array([0.4, 0.0]), -1.0, sect)     # turning away
+    c7 = ch_arc and v_arc[0] < v_straight[0] - 1e-6 and abs(v_arc[1]) < 1e-9 and v_arc_r[0] > v_arc[0]
+    print("arc safety filter (slows down more when turning towards an obstacle):", "OK" if c7 else "ERROR")
     # inverse kinematics: pure forward motion -> 4 equal wheel speeds
     rpm = rl_policy.mecanum_ik(0.2, 0.0, 0.0, 0.0325, 0.10, 0.10)
     c6 = np.allclose(rpm, rpm[0]) and abs(rpm[0] - 0.2 / 0.0325 * 60 / (2 * np.pi)) < 1e-9
     print("mecanum inverse kinematics:", "OK" if c6 else "ERROR")
-    ok = c1 and c2 and c3 and c4 and c5 and c6
+    ok = c1 and c2 and c3 and c4 and c5 and c6 and c7
     return ok
 
 
@@ -245,28 +313,45 @@ def main():
     ap.add_argument("--scene", default="u", choices=sorted(SCENES))
     ap.add_argument("--no-safety", action="store_true")
     ap.add_argument("--png", default="")
+    ap.add_argument("--v2", action="store_true", help="simulator v2: wheel dead zone, measured gains, new scenes")
+    ap.add_argument("--action", default="vxvy", choices=["vxvy", "vxwz"],
+                    help="policy outputs: (vx, vy) as before, or (vx, wz) forward speed and rotation")
+    ap.add_argument("--min-rpm", type=float, default=0.0,
+                    help="dead-zone compensation in the v2 wheel model (same as the node parameter)")
+    ap.add_argument("--train-safety", action="store_true", help="train with the safety filter in the loop")
+    ap.add_argument("--arc-safety", action="store_true",
+                    help="safety filter that also checks where the robot is turning (safety_filter_arc)")
+    ap.add_argument("--reverse-cost", type=float, default=0.0, help="reward cost for driving backwards (vxwz)")
     a = ap.parse_args()
     realistic = not a.ideal
+    sim = dict(v2=a.v2, action_mode=a.action, min_rpm=a.min_rpm, arc_safety=a.arc_safety)
 
     if a.cmd == "selftest":
         sys.exit(0 if selftest() else 1)
 
     if a.cmd == "train":
         ag, curve = train(a.updates, a.envs, lam=a.lam, gamma=a.gamma, seed=a.seed, out=a.policy,
-                          realistic=realistic, init=a.init or None)
-        res = {"no_safety": evaluate(deterministic(ag), a.episodes, realistic=realistic),
-               "safety": evaluate(deterministic(ag), a.episodes, realistic=realistic, safety=True)}
+                          realistic=realistic, init=a.init or None, train_safety=a.train_safety,
+                          reverse_cost=a.reverse_cost, **sim)
+        res = {"no_safety": evaluate(deterministic(ag), a.episodes, realistic=realistic, **sim),
+               "safety": evaluate(deterministic(ag), a.episodes, realistic=realistic, safety=True, **sim)}
         print("evaluation without safety filter:", fmt(res["no_safety"]))
         print("evaluation with    safety filter:", fmt(res["safety"]))
         save_json(f"train_{os.path.splitext(os.path.basename(a.policy))[0]}.json",
-                  dict(lam=a.lam, seed=a.seed, updates=a.updates, realistic=realistic, curve=curve, eval=res))
+                  dict(lam=a.lam, seed=a.seed, updates=a.updates, realistic=realistic, curve=curve, eval=res,
+                       train_safety=a.train_safety, reverse_cost=a.reverse_cost, **sim))
 
     elif a.cmd == "eval":
         ag = Agent.load(a.policy, rl_policy.OBS_DIM)
+        mode = policy_action_mode(a.policy)
+        mrpm = a.min_rpm or policy_min_rpm(a.policy)
+        arc = a.arc_safety or policy_arc_safety(a.policy)
+        print("action mode of this policy:", mode, "| min_rpm in the v2 sim:", mrpm, "| arc safety filter:", arc)
         out = {}
-        for name, real in (("ideal_sim", False), ("realistic_sim", True)):
+        for name, real, v2 in (("ideal_sim", False, False), ("realistic_sim", True, False), ("v2_sim", True, True)):
             for sname, sf in (("no_safety", False), ("safety", True)):
-                r = evaluate(deterministic(ag), a.episodes, realistic=real, safety=sf)
+                r = evaluate(deterministic(ag), a.episodes, realistic=real, safety=sf, v2=v2, action_mode=mode,
+                             min_rpm=mrpm if v2 else 0.0, arc_safety=arc)
                 out[f"{name}/{sname}"] = r
                 print(f"{name:14s} {sname:9s} {fmt(r)}", flush=True)
         save_json(f"eval_{os.path.splitext(os.path.basename(a.policy))[0]}.json", out)
@@ -276,8 +361,8 @@ def main():
         for lam in a.lams:
             for seed in a.seeds:
                 ag, curve = train(a.updates, a.envs, lam=lam, gamma=a.gamma, seed=seed, verbose=False,
-                                  realistic=realistic)
-                r = evaluate(deterministic(ag), a.episodes, realistic=realistic)
+                                  realistic=realistic, train_safety=a.train_safety, **sim)
+                r = evaluate(deterministic(ag), a.episodes, realistic=realistic, **sim)
                 rows.append(dict(lam=lam, seed=seed, curve=curve, **r))
                 print(f"lambda={lam:.1f} seed={seed}  {fmt(r)}", flush=True)
                 save_json(f"compare_{a.updates}_lam{'-'.join(str(x) for x in a.lams)}.json", rows)
@@ -292,7 +377,9 @@ def main():
         matplotlib.use("Agg" if a.png else matplotlib.get_backend())
         import matplotlib.pyplot as plt
         ag = Agent.load(a.policy, rl_policy.OBS_DIM)
-        env, traj, result = rollout(deterministic(ag), a.scene, realistic=realistic, safety=not a.no_safety)
+        env, traj, result = rollout(deterministic(ag), a.scene, realistic=realistic, safety=not a.no_safety,
+                                    v2=a.v2, action_mode=policy_action_mode(a.policy),
+                                    min_rpm=policy_min_rpm(a.policy) if a.v2 else 0.0)
         length = float(np.linalg.norm(np.diff(traj, axis=0), axis=1).sum())
         print(f"{a.scene}: {result} in {(len(traj) - 1) * env.dt:.1f} s, path {length:.2f} m")
         fig, ax = plt.subplots(figsize=(6, 6))

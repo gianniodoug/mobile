@@ -152,6 +152,48 @@ def safety_filter(vel, sectors, robot_radius=0.15, stop_margin=0.05, slow_dist=0
     return v, changed
 
 
+def safety_filter_arc(vel, wz, sectors, horizon=0.6, n_samples=4, robot_radius=0.15, stop_margin=0.05,
+                      slow_dist=0.45, vmax=VMAX):
+    """Safety filter that also looks where the robot is turning (January 2027).
+
+    When the robot moves AND turns, its direction of motion rotates: after t seconds the
+    body velocity, seen in the current robot frame, is turned by wz * t. The plain filter
+    only checks the current direction, so a robot reversing or driving forward while turning
+    could curve into an obstacle at its side. Here the direction of motion is checked at
+    n_samples + 1 instants over `horizon` seconds (0.6 s covers the delays of the robot).
+    The translation is SCALED (its direction is kept) by the largest factor in [0, 1] that
+    respects, for every one of these directions, the same limits as safety_filter:
+        speed towards sector k  <=  vmax * clip((d_k - stop) / slow_dist, 0, 1)
+    The rotation itself is never limited: turning on the spot does not bring a round robot
+    closer to anything (and is how it gets out of a dead end).
+
+    vel: (2,) or (N, 2) translation (m/s); wz: scalar or (N,) rotation (rad/s);
+    sectors: (N_SECTORS,) or (N, N_SECTORS). Returns (filtered translation, changed flag(s)).
+    """
+    v = np.array(vel, dtype=np.float64, copy=True)
+    single = v.ndim == 1
+    s = np.asarray(sectors, dtype=np.float64)
+    w = np.atleast_1d(np.asarray(wz, dtype=np.float64))
+    if single:
+        v, s = v[None, :], s[None, :]
+    stop = robot_radius + stop_margin
+    limit = vmax * np.clip((s - stop) / slow_dist, 0.0, 1.0)          # (N, S)
+    active = s < stop + slow_dist
+    scale = np.ones(len(v))
+    for i in range(n_samples + 1):
+        phi = w * horizon * i / n_samples
+        c, sn = np.cos(phi), np.sin(phi)
+        vi = np.stack([c * v[:, 0] - sn * v[:, 1], sn * v[:, 0] + c * v[:, 1]], axis=1)
+        along = vi @ SECTOR_DIRS.T                                        # (N, S) speed towards each sector
+        ratio = np.where(active & (along > 1e-9), limit / np.maximum(along, 1e-9), np.inf)
+        scale = np.minimum(scale, np.clip(ratio.min(axis=1), 0.0, 1.0))
+    out = v * scale[:, None]
+    changed = scale < 1.0 - 1e-9
+    if single:
+        return out[0], bool(changed[0])
+    return out, changed
+
+
 # ----------------------------------------------------------------- kinematics
 
 def mecanum_ik(vx, vy, wz, wheel_radius, lx, ly, max_rpm=None):

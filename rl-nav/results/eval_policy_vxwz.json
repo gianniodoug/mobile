@@ -1,0 +1,50 @@
+{
+ "ideal_sim/no_safety": {
+  "success": 0.824,
+  "collision": 0.156,
+  "timeout": 0.020000000000000046,
+  "time_s": 10.003883495145631,
+  "efficiency": 0.8224432311402796,
+  "min_clearance_m": 0.31362888129704225
+ },
+ "ideal_sim/safety": {
+  "success": 0.944,
+  "collision": 0.0,
+  "timeout": 0.05600000000000005,
+  "time_s": 10.674152542372882,
+  "efficiency": 0.8119634056497209,
+  "min_clearance_m": 0.311832441254707
+ },
+ "realistic_sim/no_safety": {
+  "success": 0.742,
+  "collision": 0.244,
+  "timeout": 0.014000000000000012,
+  "time_s": 12.169541778975741,
+  "efficiency": 0.7964766013933415,
+  "min_clearance_m": 0.1774994096406841
+ },
+ "realistic_sim/safety": {
+  "success": 0.92,
+  "collision": 0.03,
+  "timeout": 0.04999999999999996,
+  "time_s": 13.322826086956523,
+  "efficiency": 0.777126138349903,
+  "min_clearance_m": 0.19464899762962437
+ },
+ "v2_sim/no_safety": {
+  "success": 0.682,
+  "collision": 0.282,
+  "timeout": 0.035999999999999976,
+  "time_s": 17.506158357771263,
+  "efficiency": 0.7813834632881825,
+  "min_clearance_m": 0.1832750286154267
+ },
+ "v2_sim/safety": {
+  "success": 0.788,
+  "collision": 0.016,
+  "timeout": 0.19599999999999995,
+  "time_s": 18.58020304568528,
+  "efficiency": 0.765450856070513,
+  "min_clearance_m": 0.18998838337709886
+ }
+}
