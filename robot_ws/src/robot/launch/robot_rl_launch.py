@@ -1,34 +1,41 @@
 """Same robot stack as robot_launch.py, but with the RL controller instead of `automatic` (DWA).
 
-    ros2 launch robot robot_rl_launch.py
+    ros2 launch robot robot_rl_launch.py                       # policy_vxwz.npz (January 2027)
     ros2 launch robot robot_rl_launch.py speed_scale:=0.5 lidar_angle_offset_deg:=180.0
+    ros2 launch robot robot_rl_launch.py policy:=policy_real.npz   # the December 2026 policy
 
 Arguments (besides the serial ports):
-    speed_scale             0..1 (write it with a dot, e.g. 1.0), multiplies the policy speed (start with 0.5 on the real robot)
+    speed_scale             0..1 (write it with a dot, e.g. 1.0), multiplies the policy commands. 1.0 for
+                            policy_vxwz.npz (trained with the real wheel limits); 0.5 was for the first tests
     safety                  true/false, safety filter on the commands (keep true on the robot)
     lidar_angle_offset_deg  LiDAR calibration: robot angle = sign * scan angle + offset
     lidar_angle_sign        1.0 or -1.0
-    min_rpm                 smallest wheel speed sent (rpm); 0.0 = off. Use e.g. 30.0 if the
-                            wheels do not turn at low speed (motor dead zone) near obstacles
-    policy_path             trained policy (.npz); default: the one installed with the package
+    min_rpm                 smallest wheel speed sent (rpm); -1.0 (default) = the value stored in the
+                            policy file (40 for policy_vxwz.npz), 0.0 = off
+    policy                  name of a policy installed with the package (rl/ folder), default policy_vxwz.npz
+    policy_path             full path of a trained policy (.npz); overrides `policy`
 """
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition, UnlessCondition
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
     args = [
         DeclareLaunchArgument('lidar_serial_port', default_value='/dev/ttyUSB0', description='RPLidar C1 serial port'),
         DeclareLaunchArgument('arduino_serial_port', default_value='/dev/ttyACM0', description='Arduino serial port'),
-        DeclareLaunchArgument('speed_scale', default_value='0.5', description='policy speed multiplier (0..1)'),
+        DeclareLaunchArgument('speed_scale', default_value='1.0', description='policy speed multiplier (0..1)'),
         DeclareLaunchArgument('safety', default_value='true', description='safety filter on/off'),
         DeclareLaunchArgument('lidar_angle_offset_deg', default_value='0.0', description='LiDAR angle offset (deg)'),
         DeclareLaunchArgument('lidar_angle_sign', default_value='1.0', description='LiDAR angle sign (1 or -1)'),
         DeclareLaunchArgument('policy_path', default_value='', description='policy .npz (empty = installed one)'),
-        DeclareLaunchArgument('min_rpm', default_value='0.0', description='minimum wheel rpm sent, 0.0 = off'),
+        DeclareLaunchArgument('min_rpm', default_value='-1.0',
+                              description='minimum wheel rpm sent, -1.0 = from the policy file, 0.0 = off'),
+        DeclareLaunchArgument('policy', default_value='policy_vxwz.npz',
+                              description='policy installed in share/robot/rl (ignored if policy_path is given)'),
     ]
 
     rplidar_driver = Node(
@@ -54,8 +61,10 @@ def generate_launch_description():
     }
     # policy_path is only passed when given, so the node keeps its default otherwise
     has_policy = PythonExpression(["'", LaunchConfiguration('policy_path'), "' != ''"])
+    installed = PathJoinSubstitution([FindPackageShare('robot'), 'rl', LaunchConfiguration('policy')])
     rl_node = Node(package='robot', executable='rl_controller', name='rl_controller', output='screen',
-                   emulate_tty=True, parameters=[rl_params], condition=UnlessCondition(has_policy))
+                   emulate_tty=True, parameters=[dict(rl_params, policy_path=installed)],
+                   condition=UnlessCondition(has_policy))
     rl_node_custom = Node(package='robot', executable='rl_controller', name='rl_controller', output='screen',
                           emulate_tty=True, condition=IfCondition(has_policy),
                           parameters=[dict(rl_params, policy_path=LaunchConfiguration('policy_path'))])

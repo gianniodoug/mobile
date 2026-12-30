@@ -23,6 +23,7 @@ N_SECTORS = 24          # LiDAR reduced to 24 sectors of 15 degrees
 OBS_RANGE = 3.0         # m, distances are clipped to this range, then divided by it
 GOAL_SCALE = 4.0        # m, goal vector and goal distance are divided by this
 VMAX = 0.4              # m/s, policy output in [-1, 1] is multiplied by this
+WMAX = 1.0              # rad/s, rotation at |output| = 1 for the (vx, wz) policies (January 2027)
 OBS_DIM = N_SECTORS + 5  # sectors + goal (x, y) + goal distance + velocity (x, y)
 
 SECTOR_WIDTH = 2.0 * math.pi / N_SECTORS

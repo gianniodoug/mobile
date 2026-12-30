@@ -17,11 +17,18 @@ Publishes
 Every 0.1 s (same period as in training):
   1. scan -> 24 sectors (rl_policy.scan_to_sectors, with the LiDAR calibration parameters),
   2. goal and velocity expressed in the robot frame -> observation (rl_policy.build_obs),
-  3. policy -> (vx, vy) in [-0.4, 0.4] m/s,
-  4. safety filter: speed towards obstacles closer than ~0.65 m is limited, zero at ~0.22 m,
-  5. heading hold: small rotation command keeping the orientation the robot had at start
-     (the policy only translates, like the mecanum robot in training),
-  6. mecanum inverse kinematics -> 4 wheel RPM targets.
+  3. policy -> two commands, read according to the policy file (key `action_mode`):
+       "vxvy" (policies of 2026): forward and lateral speed in [-0.4, 0.4] m/s, the rotation
+              comes from the heading hold (keeps the orientation the robot had at start);
+       "vxwz" (January 2027):     forward speed in [-0.4, 0.4] m/s and rotation in [-1, 1] rad/s,
+              no heading hold (the policy steers by itself),
+  4. safety filter: speed towards obstacles closer than ~0.65 m is limited, zero at ~0.22 m;
+     with the arc filter (key `arc_safety` of the policy file) the directions the robot is
+     turning towards are checked too, and with min_rpm the translation is stopped instead of
+     creeping at the minimum wheel speed (the same rules as in training, rl_nav_real.make_safety),
+  5. mecanum inverse kinematics -> 4 wheel RPM targets, optional min_rpm (motor dead zone).
+min_rpm = -1 (default) takes the value stored in the policy file (40 for policy_vxwz.npz, 0 = off
+for older policies).
 The robot stops if the goal is reached, if the LiDAR or the pose is older than `stale_s`,
 or if auto mode is switched off.
 
@@ -49,12 +56,21 @@ def _wrap(a):
     return (a + math.pi) % (2.0 * math.pi) - math.pi
 
 
-def _default_policy_path():
+def _default_policy_path(name="policy_vxwz.npz"):
     try:
         from ament_index_python.packages import get_package_share_directory
-        return os.path.join(get_package_share_directory("robot"), "rl", "policy_real.npz")
+        return os.path.join(get_package_share_directory("robot"), "rl", name)
     except Exception:
-        return os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rl", "policy_real.npz")
+        return os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rl", name)
+
+
+def policy_settings(path):
+    """Settings stored in the policy file by rl_nav_real.save_policy (defaults = 2026 policies)."""
+    with np.load(path) as z:
+        mode = str(z["action_mode"]) if "action_mode" in z.files else "vxvy"
+        min_rpm = float(z["min_rpm"]) if "min_rpm" in z.files else 0.0
+        arc = bool(z["arc_safety"]) if "arc_safety" in z.files else False
+    return mode, min_rpm, arc
 
 
 def lookahead_point(path_xy, x, y, lookahead):
@@ -84,12 +100,18 @@ class RLController(SteadyNode):
         self.k_heading = float(p("heading_gain", 1.0).value)
         self.max_wz = float(p("max_wz", 0.5).value)
         self.max_rpm = float(p("max_rpm", 130.0).value)
-        self.min_rpm = float(p("min_rpm", 0.0).value)              # deadband of the motors, 0 = off
+        self.min_rpm = float(p("min_rpm", -1.0).value)             # motor dead zone; -1 = from the policy file
         self.stale_s = float(p("stale_s", 0.5).value)
         self.log_dir = os.path.expanduser(str(p("log_dir", "~/rl_logs").value))
 
         self.policy = rl_policy.Policy(self.policy_path)
-        self.get_logger().info(f"RL policy loaded: {self.policy_path}")
+        self.mode, file_min_rpm, self.arc_safety = policy_settings(self.policy_path)
+        if self.min_rpm < 0:
+            self.min_rpm = file_min_rpm
+        if self.mode == "vxwz":
+            self.heading_hold = False                                # the policy itself controls the rotation
+        self.get_logger().info(f"RL policy loaded: {self.policy_path}  (actions {self.mode}, min_rpm "
+                               f"{self.min_rpm:.0f}, arc safety filter {self.arc_safety})")
 
         self.create_subscription(Lidar, "/robot/lidar", self.lidar_cb, 1)
         self.create_subscription(Pose2D, "/robot/pos", self.pos_cb, 10)
@@ -101,7 +123,7 @@ class RLController(SteadyNode):
 
         self.sectors = None; self.t_lidar = 0.0
         self.pose = None; self.t_pose = 0.0
-        self.vel = np.zeros(2)
+        self.vel = np.zeros(3)                                       # measured (vx, vy, wz)
         self.goal = None; self.path = None; self.t_path = 0.0
         self.active = False; self.theta_ref = None
         self._csv = None; self._writer = None; self._t0 = 0.0
@@ -124,7 +146,8 @@ class RLController(SteadyNode):
         fl, fr, br, bl = (msg.front_left_rpm * k, msg.front_right_rpm * k,
                           msg.back_right_rpm * k, msg.back_left_rpm * k)
         r = WHEEL_RADIUS / 4.0
-        self.vel = np.array([r * (fl + fr + bl + br), r * (-fl + fr + bl - br)])
+        self.vel = np.array([r * (fl + fr + bl + br), r * (-fl + fr + bl - br),
+                             r / (LX + LY) * (-fl + fr + br - bl)])
 
     def goal_cb(self, msg: Point):
         self.goal = (msg.x, msg.y)
@@ -177,21 +200,41 @@ class RLController(SteadyNode):
             tx, ty = lookahead_point(self.path, x, y, self.lookahead)
 
         goal_rob = np.array(rl_policy.rotate_to_robot(tx - x, ty - y, th))
-        obs = rl_policy.build_obs(self.sectors, goal_rob, self.vel)
-        v_raw = self.policy(obs) * rl_policy.VMAX
+        if self.mode == "vxwz":   # velocity input (vx, wz) with wz scaled like a speed, as in training
+            vel_obs = np.array([self.vel[0], self.vel[2] * rl_policy.VMAX / rl_policy.WMAX])
+        else:
+            vel_obs = self.vel[:2]
+        obs = rl_policy.build_obs(self.sectors, goal_rob, vel_obs)
+        a = self.policy(obs)
+        if self.mode == "vxwz":
+            v_raw = np.array([a[0] * rl_policy.VMAX, 0.0])
+            wz_raw = float(a[1] * rl_policy.WMAX)
+        else:
+            v_raw = a * rl_policy.VMAX
+            wz_raw = 0.0
         v = v_raw * self.speed_scale
-        changed = False
-        if self.use_safety:
-            v, changed = rl_policy.safety_filter(v, self.sectors, robot_radius=self.robot_radius)
-        wz = 0.0
+        wz = wz_raw * self.speed_scale
         if self.heading_hold:
             wz = float(np.clip(-self.k_heading * _wrap(th - self.theta_ref), -self.max_wz, self.max_wz))
+        changed = False
+        if self.use_safety:
+            if self.arc_safety:
+                v_f, changed = rl_policy.safety_filter_arc(v, wz, self.sectors, robot_radius=self.robot_radius)
+                if self.min_rpm > 0 and changed:
+                    # same rule as in training: below the speed that min_rpm would impose, stop the
+                    # translation instead of creeping towards the obstacle at the minimum speed
+                    v_min = self.min_rpm * 2.0 * math.pi * WHEEL_RADIUS / 60.0
+                    if np.linalg.norm(v_f) < v_min:
+                        v_f = np.zeros(2)
+                v = v_f
+            else:
+                v, changed = rl_policy.safety_filter(v, self.sectors, robot_radius=self.robot_radius)
         self.publish(v[0], v[1], wz)
         if self._writer is not None:
             self._writer.writerow([f"{now - self._t0:.3f}", f"{x:.3f}", f"{y:.3f}", f"{th:.3f}", f"{tx:.3f}",
                                    f"{ty:.3f}", f"{float(self.sectors.min()):.3f}", int(np.argmin(self.sectors)),
                                    f"{v_raw[0]:.3f}", f"{v_raw[1]:.3f}", f"{v[0]:.3f}", f"{v[1]:.3f}",
-                                   f"{wz:.3f}", int(changed)])
+                                   f"{wz:.3f}", int(changed), f"{wz_raw:.3f}", self.mode])
 
     # ------------------------------------------------------------------ output
 
@@ -213,7 +256,8 @@ class RLController(SteadyNode):
             self._csv = open(path, "w", newline="")
             self._writer = csv.writer(self._csv)
             self._writer.writerow(["t", "x", "y", "theta", "target_x", "target_y", "min_obstacle_m", "min_sector",
-                                   "vx_policy", "vy_policy", "vx_sent", "vy_sent", "wz_sent", "safety_active"])
+                                   "vx_policy", "vy_policy", "vx_sent", "vy_sent", "wz_sent", "safety_active",
+                                   "wz_policy", "action_mode"])
             self._t0 = time.monotonic()
             self.get_logger().info(f"logging to {path}")
         except OSError as e:

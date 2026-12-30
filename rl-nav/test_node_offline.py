@@ -11,6 +11,7 @@ It checks the whole chain: LiDAR angles, frames, observation, policy, safety fil
 heading hold and mecanum kinematics. Usage (from rl-nav):
 
     python test_node_offline.py --policy policy_real.npz --episodes 50
+    python test_node_offline.py --policy policy_vxwz.npz --episodes 50 --v2   # (vx, wz) policy, real wheels
 """
 import argparse
 import math
@@ -113,8 +114,9 @@ def forward_kinematics(cmd):
     return (r * (fl + fr + bl + br), r * (-fl + fr + bl - br), WHEEL_RADIUS / (4 * (LX + LY)) * (-fl + fr - bl + br))
 
 
-def run_episode(policy_path, seed, difficulty=1.0, safety=True, lidar_flip=False, compensate=True):
-    env = RealNavEnv(1, seed=seed, realistic=True, max_steps=300)
+def run_episode(policy_path, seed, difficulty=1.0, safety=True, lidar_flip=False, compensate=True, v2=False):
+    # v2: wheel model of the real robot (dead zone etc.); min_rpm is applied by the node itself
+    env = RealNavEnv(1, seed=seed, realistic=True, max_steps=300, v2=v2)
     env.reset(np.array([0]), difficulty)
     env.ray_ang = np.radians(np.arange(360.0))             # 1 beam per degree, like the ROS simulation
     node = rl_controller.RLController.__new__(rl_controller.RLController)
@@ -138,7 +140,8 @@ def run_episode(policy_path, seed, difficulty=1.0, safety=True, lidar_flip=False
         node.subs["/robot/pos"](_Msg(x=float(env.pos[0, 0] + np.random.normal(0, 0.02)),
                                      y=float(env.pos[0, 1] + np.random.normal(0, 0.02)), theta=float(env.theta[0])))
         enc = RPMs()
-        rpm = rl_policy.mecanum_ik(env.v_act[0, 0], env.v_act[0, 1], 0.0, WHEEL_RADIUS, LX, LY)
+        rpm = rl_policy.mecanum_ik(env.v_act[0, 0], env.v_act[0, 1], env.v_act[0, 2] if v2 else 0.0,
+                                   WHEEL_RADIUS, LX, LY)
         enc.front_left_rpm, enc.front_right_rpm, enc.back_right_rpm, enc.back_left_rpm = rpm
         node.subs["/robot/encoders"](enc)
         if step == 0:
@@ -148,8 +151,11 @@ def run_episode(policy_path, seed, difficulty=1.0, safety=True, lidar_flip=False
             result = "REACHED"
             break
         vx, vy, wz = forward_kinematics(node.pubs["/robot/command"].last)
-        env.apply_velocity(np.array([[vx, vy]]))
-        env.theta += wz * env.dt
+        if v2:          # rotation goes through the wheel model too
+            env.apply_velocity(np.array([[vx, vy, wz]]))
+        else:           # as before: rotation applied directly
+            env.apply_velocity(np.array([[vx, vy]]))
+            env.theta += wz * env.dt
         if env.collided()[0]:
             result = "COLLISION"
             break
@@ -163,9 +169,10 @@ def main():
     ap.add_argument("--no-safety", action="store_true")
     ap.add_argument("--flip-lidar", action="store_true", help="publish mirrored angles (LiDAR turning the other way)")
     ap.add_argument("--no-calibration", action="store_true", help="with --flip-lidar: do NOT set lidar_angle_sign=-1")
+    ap.add_argument("--v2", action="store_true", help="simulate the real wheels (dead zone, gains, delays)")
     a = ap.parse_args()
     res = [run_episode(a.policy, s, safety=not a.no_safety, lidar_flip=a.flip_lidar,
-                       compensate=not a.no_calibration) for s in range(a.episodes)]
+                       compensate=not a.no_calibration, v2=a.v2) for s in range(a.episodes)]
     for k in ("REACHED", "COLLISION", "timeout"):
         print(f"{k:9s} {res.count(k):3d}/{len(res)}")
     return res

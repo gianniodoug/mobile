@@ -48,7 +48,7 @@ N_SECTORS = rl_policy.N_SECTORS
 RAYS_PER_SECTOR = 3
 
 # v2 wheel model (values of robot_config.py on the robot)
-WMAX = 1.0                                   # rad/s, rotation command when |action| = 1 ("vxwz")
+WMAX = rl_policy.WMAX                        # rad/s, rotation command when |action| = 1 ("vxwz")
 WHEEL_RADIUS, L_SUM, MAX_RPM = 0.0325, 0.20, 130.0   # L_SUM = LX + LY
 RPM_PER_MPS = 60.0 / (2.0 * math.pi * WHEEL_RADIUS)  # about 294 rpm for 1 m/s
 MAX_DELAY = 5                                # steps
