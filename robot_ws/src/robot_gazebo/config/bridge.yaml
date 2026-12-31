@@ -1,0 +1,16 @@
+# ROS 2 <-> Gazebo topics (ros_gz_bridge parameter_bridge)
+- ros_topic_name: "/gz/cmd_vel"
+  gz_topic_name: "/model/robot/cmd_vel"
+  ros_type_name: "geometry_msgs/msg/Twist"
+  gz_type_name: "gz.msgs.Twist"
+  direction: ROS_TO_GZ
+- ros_topic_name: "/gz/odom"
+  gz_topic_name: "/model/robot/odometry"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS
+- ros_topic_name: "/gz/scan"
+  gz_topic_name: "/scan"
+  ros_type_name: "sensor_msgs/msg/LaserScan"
+  gz_type_name: "gz.msgs.LaserScan"
+  direction: GZ_TO_ROS

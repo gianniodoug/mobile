@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>robot_gazebo</name>
+  <version>0.0.1</version>
+  <description>Gazebo (Harmonic) worlds for the mecanum robot and an adapter node that gives the rest of the
+    stack the same topics as the robot (/robot/command, /robot/encoders, /robot/lidar).</description>
+  <maintainer email="gabriele@todo.todo">gabriele</maintainer>
+  <license>Apache-2.0</license>
+
+  <depend>rclpy</depend>
+  <depend>msgs</depend>
+  <depend>robot</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
