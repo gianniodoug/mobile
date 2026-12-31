@@ -59,7 +59,9 @@ class RealNavEnv:
 
     def __init__(self, n, seed=0, realistic=True, radius=0.17, goal_tol=0.2, dt=0.1, max_steps=300,
                  n_circles=4, n_walls=12, v2=False, action_mode="vxvy", min_rpm=0.0,
-                 reverse_cost=0.0, arrival=0.0):
+                 reverse_cost=0.0, arrival=0.0, gap_range=(0.45, 0.7), near_wall=0.2,
+                 near_wall_range=(0.45, 0.8), goal_clear=0.25, turn_jerk=0.0, warehouse=0.0,
+                 rays_per_sector=RAYS_PER_SECTOR):
         assert action_mode in ("vxvy", "vxwz")
         self.n, self.dt, self.radius, self.goal_tol, self.max_steps = n, dt, radius, goal_tol, max_steps
         self.realistic = realistic
@@ -70,15 +72,27 @@ class RealNavEnv:
         # goal 30-120 degrees to the side and the robot already moving, to learn to reach the goal
         # without circling around it
         self.arrival = arrival
+        # v2 scene settings (the defaults give exactly the scenes used until 30 Dec 2026)
+        self.gap_range = gap_range              # free width of the narrow passages (m)
+        self.near_wall = near_wall              # fraction of goals close to a room wall
+        self.near_wall_range = near_wall_range  # distance of those goals from the wall (m)
+        self.goal_clear = goal_clear            # start and goal at least radius + this from obstacles
+        self.turn_jerk = turn_jerk              # extra reward cost on changes of the rotation command
+        self.warehouse = warehouse              # fraction of "warehouse" scenes (see _warehouse_scene)
         self.vmax = rl_policy.VMAX
         self.obs_dim = rl_policy.OBS_DIM
         self.rng = np.random.default_rng(seed)
+        if v2 and warehouse > 0:
+            n_walls = max(n_walls, 18)                      # warehouse: 3 shelf rows x 2 + 3 pallets x 4
         self.K, self.S = n_circles, 4 + n_walls            # 4 room walls + interior segments
-        R = N_SECTORS * RAYS_PER_SECTOR
+        # LiDAR beams: rays_per_sector evenly spaced beams in each 15-degree sector (robot frame).
+        # 3 (one every 5 degrees, used until 30 Dec 2026) misses the end of thin walls seen at a
+        # slant; the real RPLidar C1 gives about one point every 0.7 degrees.
+        self.rps = int(rays_per_sector)
+        R = N_SECTORS * self.rps
         w = rl_policy.SECTOR_WIDTH
-        # beams at -5, 0, +5 degrees around each sector centre (robot frame)
-        self.ray_ang = (np.repeat(np.arange(N_SECTORS) * w, RAYS_PER_SECTOR)
-                        + np.tile(np.array([-1.0, 0.0, 1.0]) * w / 3.0, N_SECTORS))
+        off = (np.arange(self.rps) - (self.rps - 1) / 2) * w / self.rps
+        self.ray_ang = np.repeat(np.arange(N_SECTORS) * w, self.rps) + np.tile(off, N_SECTORS)
         self.R = R
         z = lambda *s: np.zeros((n,) + s)
         self.pos, self.theta, self.goal = z(2), z(), z(2)
@@ -125,10 +139,10 @@ class RealNavEnv:
         ush = [np.concatenate([center - b_dir * L / 2, center + b_dir * L / 2], axis=1),
                np.concatenate([center - b_dir * L / 2, center - b_dir * L / 2 - along * L * 0.6], axis=1),
                np.concatenate([center + b_dir * L / 2, center + b_dir * L / 2 - along * L * 0.6], axis=1)]
-        # passage (v2): two walls across the path, leaving a gap of 0.45-0.7 m near the path
+        # passage (v2): two walls across the path, leaving a gap near the path (default 0.45-0.7 m)
         pas = segs[:2]
         if self.v2:                                   # (no extra random draws when v2 is off)
-            gap = self.rng.uniform(0.45, 0.7, m)[:, None]
+            gap = self.rng.uniform(*self.gap_range, m)[:, None]
             off = self.rng.normal(0.0, 0.1, m)[:, None] * b_dir
             pas = [np.concatenate([center + off + b_dir * gap / 2, center + off + b_dir * (gap / 2 + L)], 1),
                    np.concatenate([center + off - b_dir * gap / 2, center + off - b_dir * (gap / 2 + L)], 1)]
@@ -145,6 +159,76 @@ class RealNavEnv:
                 out = np.where((kind == 3)[:, None], ush[i], out)
             segs[i] = out
         return segs
+
+    def _warehouse_scene(self, h, difficulty):
+        """One random piece of a warehouse inside the square room of half size h: 2-3 parallel shelf
+        rows (2-5 m long, aisles 0.8-1.5 m wide, some with an opening of 0.75-1.2 m), pallets
+        against the shelves, pillars. Start and goal are in the same or a neighbouring aisle, at
+        1.5-4 m from each other (the long way round is the global planner's job, not the policy's),
+        and 60 % of the goals are 0.40-0.7 m from a shelf, like a picking position.
+        Returns start (2,), goal (2,), circles (K,2), radii (K,), segments (S,4)."""
+        rng, R = self.rng, self.radius + self.goal_clear
+        for _ in range(200):
+            cen, rad = np.full((self.K, 2), 100.0), np.zeros(self.K)
+            seg = np.full((self.S, 4), 100.0)
+            corners = [(-h, -h), (h, -h), (h, h), (-h, h)]
+            for i in range(4):
+                seg[i] = (*corners[i], *corners[(i + 1) % 4])
+            # layout in a local frame (rows along x), rotated by 0/90/180/270 degrees at the end
+            n_rows = int(rng.integers(2, 4))
+            w = rng.uniform(0.8, 1.5)
+            ys = (np.arange(n_rows) - (n_rows - 1) / 2) * w + rng.uniform(-0.3, 0.3)
+            if np.abs(ys).max() > h - 0.4:
+                continue
+            k, rows = 4, []
+            for y in ys:
+                L = rng.uniform(2.0, min(5.0, 2 * h - 0.6))
+                xc = rng.uniform(-(h - 0.3 - L / 2), h - 0.3 - L / 2)
+                x0, x1 = xc - L / 2, xc + L / 2
+                if rng.random() < 0.6:                      # opening (cross aisle) in this row
+                    ow = rng.uniform(0.75, 1.2)
+                    xo = rng.uniform(x0 + 0.3, x1 - 0.3 - ow)
+                    seg[k] = (x0, y, xo, y); seg[k + 1] = (xo + ow, y, x1, y)
+                else:
+                    seg[k] = (x0, y, x1, y)
+                rows.append((y, x0, x1)); k += 2
+            k = 4 + 6
+            for _p in range(int(rng.integers(0, int(round(3 * difficulty)) + 1))):   # pallets
+                y, x0, x1 = rows[rng.integers(len(rows))]
+                hx, hy = rng.uniform(0.15, 0.5), rng.uniform(0.15, 0.35)
+                side = rng.choice([-1.0, 1.0])
+                c = np.array([[rng.uniform(x0 + hx, x1 - hx), y + side * (hy + rng.uniform(0.0, 0.05))]])
+                for i, sg in enumerate(self._box(c, hx, hy, 0.0)):
+                    seg[k + i] = sg[0]
+                k += 4
+            for j in range(int(rng.integers(0, int(round(3 * difficulty)) + 1))):     # pillars
+                cen[j] = rng.uniform(-(h - 0.5), h - 0.5, 2)
+                rad[j] = rng.uniform(0.08, 0.2)
+            # start in an aisle, goal in the same one or the next, 1.5-4 m away
+            n_a = n_rows - 1
+            a_s = int(rng.integers(n_a)); a_g = int(np.clip(a_s + rng.choice([0, 0, 0, -1, 1]), 0, n_a - 1))
+            def in_aisle(a, near_shelf):
+                if near_shelf:
+                    lat = rng.choice([-1.0, 1.0]) * (w / 2 - rng.uniform(0.40, min(0.7, w / 2)))
+                else:
+                    lat = rng.uniform(-1, 1) * max(w / 2 - R, 0.0)
+                return np.array([rng.uniform(-(h - 0.5), h - 0.5), (ys[a] + ys[a + 1]) / 2 + lat])
+            st, go = in_aisle(a_s, False), in_aisle(a_g, rng.random() < 0.6)
+            ang = rng.integers(4) * np.pi / 2
+            ca, sa = np.cos(ang), np.sin(ang)
+            rot = lambda p: np.stack([p[..., 0] * ca - p[..., 1] * sa, p[..., 0] * sa + p[..., 1] * ca], -1)
+            st, go, cen_r = rot(st), rot(go), np.where(rad[:, None] > 0, rot(cen), 100.0)
+            seg_r = seg.copy()
+            real = seg[:, 0] < 50
+            seg_r[real, :2], seg_r[real, 2:] = rot(seg[real, :2]), rot(seg[real, 2:])
+            d = np.linalg.norm(go - st)
+            if not (1.5 < d < 4.0 and np.abs(st).max() < h - 0.3 and np.abs(go).max() < h - 0.3):
+                continue
+            ok = self._clearance(np.stack([st, go]), np.stack([cen_r] * 2), np.stack([rad] * 2),
+                                 np.stack([seg_r] * 2))
+            if (ok > R).all():
+                return st, go, cen_r, rad, seg_r
+        return st, go, cen_r, rad, seg_r              # rare: keep the last try
 
     def reset(self, idx, difficulty=1.0):
         """New random scene for the robots idx. difficulty in [0, 1] scales the obstacle count."""
@@ -168,11 +252,11 @@ class RealNavEnv:
             st = rng.uniform(-1, 1, (k, 2)) * (h - 0.5)
             go = rng.uniform(-1, 1, (k, 2)) * (h - 0.5)
             if self.v2:
-                # 20 % of the goals close to a room wall (0.45-0.8 m from it)
-                near = rng.random(k) < 0.2
+                # some goals close to a room wall (default: 20 %, 0.45-0.8 m from it)
+                near = rng.random(k) < self.near_wall
                 ax_ = rng.integers(0, 2, k)
                 side = rng.choice([-1.0, 1.0], k)
-                wall_c = side * (h[:, 0] - rng.uniform(0.45, 0.8, k))
+                wall_c = side * (h[:, 0] - rng.uniform(*self.near_wall_range, k))
                 go[near, ax_[near]] = wall_c[near]
             arr = arr_all[todo]
             if arr.any():
@@ -220,13 +304,18 @@ class RealNavEnv:
                 parts = self._shape_segments(on_path_point(0.2), u, kind, size, ang)
                 for i, p in enumerate(parts):
                     sg[:, 4 + 4 * j + i] = np.where(act[:, None], p, 100.0)
-            ok = (self._clearance(st, ce, ra, sg) > self.radius + 0.25) \
-                & (self._clearance(go, ce, ra, sg) > self.radius + 0.25) \
+            ok = (self._clearance(st, ce, ra, sg) > self.radius + self.goal_clear) \
+                & (self._clearance(go, ce, ra, sg) > self.radius + self.goal_clear) \
                 & ((L[:, 0] > 1.5) | (arr & (np.abs(st).max(axis=1) < h[:, 0] - 0.3)))
             s[todo], g[todo], cen[todo], rad[todo], seg[todo] = st, go, ce, ra, sg
             todo = todo[~ok]
             if len(todo) == 0:
                 break
+        if self.v2 and self.warehouse > 0:
+            wh = rng.random(m) < self.warehouse
+            for j in np.flatnonzero(wh):
+                s[j], g[j], cen[j], rad[j], seg[j] = self._warehouse_scene(half[j], difficulty)
+            arr_all = arr_all & ~wh                 # no "arrival" start in warehouse scenes
         self.half[idx] = half
         self.pos[idx], self.goal[idx] = s, g
         self.cen[idx], self.rad[idx], self.seg[idx] = cen, rad, seg
@@ -333,7 +422,7 @@ class RealNavEnv:
             r = r + self.rng.normal(0.0, 1.0, r.shape) * (0.01 + 0.01 * np.minimum(r, 10.0))
             r = np.where(self.rng.random(r.shape) < 0.03, np.inf, r)               # lost beams
         r = np.where(np.isfinite(r), np.clip(r, 0.06, rl_policy.OBS_RANGE), rl_policy.OBS_RANGE)
-        return r.reshape(self.n, N_SECTORS, RAYS_PER_SECTOR).min(axis=2)
+        return r.reshape(self.n, N_SECTORS, self.rps).min(axis=2)
 
     # ------------------------------------------------------------------ RL interface
 
@@ -415,9 +504,10 @@ class RealNavEnv:
         reached = d < self.goal_tol
         crash = clear < self.radius
         jerk = ((a - self.prev_a) ** 2).sum(axis=1)
+        turn_jerk = (a[:, 1] - self.prev_a[:, 1]) ** 2
         self.prev_a = a
         r = (2.0 * (self.prev_d - d) - 0.01 - 0.1 * np.maximum(0.0, 0.3 - (clear - self.radius)) / 0.3
-             - 0.02 * jerk)
+             - 0.02 * jerk - self.turn_jerk * turn_jerk)
         if self.action_mode == "vxwz":                 # small cost for turning: no useless spinning
             r = r - 0.01 * a[:, 1] ** 2 - self.reverse_cost * np.maximum(0.0, -a[:, 0])
         r = np.where(reached, r + 10.0, r)

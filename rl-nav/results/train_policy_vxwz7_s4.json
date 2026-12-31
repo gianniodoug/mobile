@@ -1,0 +1,489 @@
+{
+ "lam": 0.9,
+ "seed": 4,
+ "updates": 3000,
+ "realistic": true,
+ "curve": [
+  {
+   "update": 50,
+   "difficulty": 0.04083333333333333,
+   "ret": 6.753189646233933,
+   "success": 0.8,
+   "collision": 0.06666666666666667
+  },
+  {
+   "update": 100,
+   "difficulty": 0.0825,
+   "ret": 7.832690440393521,
+   "success": 0.8233333333333334,
+   "collision": 0.02666666666666667
+  },
+  {
+   "update": 150,
+   "difficulty": 0.12416666666666666,
+   "ret": 8.324959034002083,
+   "success": 0.84,
+   "collision": 0.02666666666666667
+  },
+  {
+   "update": 200,
+   "difficulty": 0.16583333333333333,
+   "ret": 5.478384524286255,
+   "success": 0.6666666666666666,
+   "collision": 0.03
+  },
+  {
+   "update": 250,
+   "difficulty": 0.2075,
+   "ret": 4.134273052971306,
+   "success": 0.7033333333333334,
+   "collision": 0.04666666666666667
+  },
+  {
+   "update": 300,
+   "difficulty": 0.24916666666666668,
+   "ret": 2.568419033214058,
+   "success": 0.5733333333333334,
+   "collision": 0.05
+  },
+  {
+   "update": 350,
+   "difficulty": 0.29083333333333333,
+   "ret": 5.889614995859709,
+   "success": 0.7766666666666666,
+   "collision": 0.03
+  },
+  {
+   "update": 400,
+   "difficulty": 0.3325,
+   "ret": 6.474602524296896,
+   "success": 0.8066666666666666,
+   "collision": 0.02666666666666667
+  },
+  {
+   "update": 450,
+   "difficulty": 0.37416666666666665,
+   "ret": 4.5848124386139935,
+   "success": 0.69,
+   "collision": 0.056666666666666664
+  },
+  {
+   "update": 500,
+   "difficulty": 0.41583333333333333,
+   "ret": 5.068672083499405,
+   "success": 0.71,
+   "collision": 0.04
+  },
+  {
+   "update": 550,
+   "difficulty": 0.4575,
+   "ret": 6.113417441970412,
+   "success": 0.78,
+   "collision": 0.03333333333333333
+  },
+  {
+   "update": 600,
+   "difficulty": 0.49916666666666665,
+   "ret": 5.631392766529909,
+   "success": 0.7633333333333333,
+   "collision": 0.02666666666666667
+  },
+  {
+   "update": 650,
+   "difficulty": 0.5408333333333334,
+   "ret": 3.824515741806757,
+   "success": 0.6833333333333333,
+   "collision": 0.03666666666666667
+  },
+  {
+   "update": 700,
+   "difficulty": 0.5825,
+   "ret": 5.3392163355682865,
+   "success": 0.7533333333333333,
+   "collision": 0.04
+  },
+  {
+   "update": 750,
+   "difficulty": 0.6241666666666666,
+   "ret": 7.013699138100893,
+   "success": 0.8333333333333334,
+   "collision": 0.01
+  },
+  {
+   "update": 800,
+   "difficulty": 0.6658333333333334,
+   "ret": 4.74872648977784,
+   "success": 0.74,
+   "collision": 0.03666666666666667
+  },
+  {
+   "update": 850,
+   "difficulty": 0.7075,
+   "ret": 5.1487777180735925,
+   "success": 0.7733333333333333,
+   "collision": 0.02666666666666667
+  },
+  {
+   "update": 900,
+   "difficulty": 0.7491666666666666,
+   "ret": 4.908346008575289,
+   "success": 0.7,
+   "collision": 0.016666666666666666
+  },
+  {
+   "update": 950,
+   "difficulty": 0.7908333333333334,
+   "ret": 2.345299305508246,
+   "success": 0.5933333333333334,
+   "collision": 0.03333333333333333
+  },
+  {
+   "update": 1000,
+   "difficulty": 0.8325,
+   "ret": -2.023278628051451,
+   "success": 0.2966666666666667,
+   "collision": 0.056666666666666664
+  },
+  {
+   "update": 1050,
+   "difficulty": 0.8741666666666666,
+   "ret": 1.4820181739819853,
+   "success": 0.54,
+   "collision": 0.02
+  },
+  {
+   "update": 1100,
+   "difficulty": 0.9158333333333334,
+   "ret": 1.9963282946435776,
+   "success": 0.5433333333333333,
+   "collision": 0.02666666666666667
+  },
+  {
+   "update": 1150,
+   "difficulty": 0.9575,
+   "ret": 2.163962926629522,
+   "success": 0.5966666666666667,
+   "collision": 0.04666666666666667
+  },
+  {
+   "update": 1200,
+   "difficulty": 0.9991666666666666,
+   "ret": 4.122769114942612,
+   "success": 0.68,
+   "collision": 0.03333333333333333
+  },
+  {
+   "update": 1250,
+   "difficulty": 1.0,
+   "ret": 4.625585554733872,
+   "success": 0.7233333333333334,
+   "collision": 0.013333333333333334
+  },
+  {
+   "update": 1300,
+   "difficulty": 1.0,
+   "ret": 4.013341346600933,
+   "success": 0.6866666666666666,
+   "collision": 0.03
+  },
+  {
+   "update": 1350,
+   "difficulty": 1.0,
+   "ret": 4.3160415211579854,
+   "success": 0.7,
+   "collision": 0.04666666666666667
+  },
+  {
+   "update": 1400,
+   "difficulty": 1.0,
+   "ret": 5.975747958130075,
+   "success": 0.8066666666666666,
+   "collision": 0.02
+  },
+  {
+   "update": 1450,
+   "difficulty": 1.0,
+   "ret": 4.679654532653218,
+   "success": 0.7,
+   "collision": 0.03333333333333333
+  },
+  {
+   "update": 1500,
+   "difficulty": 1.0,
+   "ret": 4.526255977882395,
+   "success": 0.7166666666666667,
+   "collision": 0.03333333333333333
+  },
+  {
+   "update": 1550,
+   "difficulty": 1.0,
+   "ret": 3.4670208697338945,
+   "success": 0.7,
+   "collision": 0.03333333333333333
+  },
+  {
+   "update": 1600,
+   "difficulty": 1.0,
+   "ret": 4.868230829118304,
+   "success": 0.7433333333333333,
+   "collision": 0.04
+  },
+  {
+   "update": 1650,
+   "difficulty": 1.0,
+   "ret": 4.5704266646917215,
+   "success": 0.7033333333333334,
+   "collision": 0.03666666666666667
+  },
+  {
+   "update": 1700,
+   "difficulty": 1.0,
+   "ret": 3.2019219704237805,
+   "success": 0.6333333333333333,
+   "collision": 0.03333333333333333
+  },
+  {
+   "update": 1750,
+   "difficulty": 1.0,
+   "ret": 1.4245087826970828,
+   "success": 0.44333333333333336,
+   "collision": 0.03666666666666667
+  },
+  {
+   "update": 1800,
+   "difficulty": 1.0,
+   "ret": 5.306876097884265,
+   "success": 0.69,
+   "collision": 0.03
+  },
+  {
+   "update": 1850,
+   "difficulty": 1.0,
+   "ret": 4.568285383680557,
+   "success": 0.6966666666666667,
+   "collision": 0.03333333333333333
+  },
+  {
+   "update": 1900,
+   "difficulty": 1.0,
+   "ret": 5.665924592593623,
+   "success": 0.75,
+   "collision": 0.04
+  },
+  {
+   "update": 1950,
+   "difficulty": 1.0,
+   "ret": 2.2594097605223595,
+   "success": 0.5166666666666667,
+   "collision": 0.04
+  },
+  {
+   "update": 2000,
+   "difficulty": 1.0,
+   "ret": 4.545750921297981,
+   "success": 0.7366666666666667,
+   "collision": 0.04
+  },
+  {
+   "update": 2050,
+   "difficulty": 1.0,
+   "ret": 3.4823529718364123,
+   "success": 0.6433333333333333,
+   "collision": 0.03666666666666667
+  },
+  {
+   "update": 2100,
+   "difficulty": 1.0,
+   "ret": 1.9216484676145031,
+   "success": 0.5533333333333333,
+   "collision": 0.02666666666666667
+  },
+  {
+   "update": 2150,
+   "difficulty": 1.0,
+   "ret": 3.623817217592481,
+   "success": 0.6233333333333333,
+   "collision": 0.043333333333333335
+  },
+  {
+   "update": 2200,
+   "difficulty": 1.0,
+   "ret": 2.814681653379778,
+   "success": 0.5933333333333334,
+   "collision": 0.03333333333333333
+  },
+  {
+   "update": 2250,
+   "difficulty": 1.0,
+   "ret": 4.511184130816967,
+   "success": 0.6866666666666666,
+   "collision": 0.02666666666666667
+  },
+  {
+   "update": 2300,
+   "difficulty": 1.0,
+   "ret": 2.990066103804732,
+   "success": 0.6166666666666667,
+   "collision": 0.023333333333333334
+  },
+  {
+   "update": 2350,
+   "difficulty": 1.0,
+   "ret": 4.860637281166067,
+   "success": 0.7,
+   "collision": 0.05
+  },
+  {
+   "update": 2400,
+   "difficulty": 1.0,
+   "ret": -0.8126220697940996,
+   "success": 0.38,
+   "collision": 0.04666666666666667
+  },
+  {
+   "update": 2450,
+   "difficulty": 1.0,
+   "ret": 4.022629807777725,
+   "success": 0.6566666666666666,
+   "collision": 0.043333333333333335
+  },
+  {
+   "update": 2500,
+   "difficulty": 1.0,
+   "ret": 4.740732473695218,
+   "success": 0.7433333333333333,
+   "collision": 0.04
+  },
+  {
+   "update": 2550,
+   "difficulty": 1.0,
+   "ret": 3.564644421527959,
+   "success": 0.6566666666666666,
+   "collision": 0.03666666666666667
+  },
+  {
+   "update": 2600,
+   "difficulty": 1.0,
+   "ret": 4.661458397213548,
+   "success": 0.6833333333333333,
+   "collision": 0.043333333333333335
+  },
+  {
+   "update": 2650,
+   "difficulty": 1.0,
+   "ret": 1.2110211132372648,
+   "success": 0.5233333333333333,
+   "collision": 0.043333333333333335
+  },
+  {
+   "update": 2700,
+   "difficulty": 1.0,
+   "ret": 2.517839387281238,
+   "success": 0.57,
+   "collision": 0.03666666666666667
+  },
+  {
+   "update": 2750,
+   "difficulty": 1.0,
+   "ret": 3.3872220354143274,
+   "success": 0.5833333333333334,
+   "collision": 0.02
+  },
+  {
+   "update": 2800,
+   "difficulty": 1.0,
+   "ret": 4.698054544083055,
+   "success": 0.71,
+   "collision": 0.03
+  },
+  {
+   "update": 2850,
+   "difficulty": 1.0,
+   "ret": 4.217130455305366,
+   "success": 0.6566666666666666,
+   "collision": 0.02
+  },
+  {
+   "update": 2900,
+   "difficulty": 1.0,
+   "ret": 3.2906810157830764,
+   "success": 0.56,
+   "collision": 0.016666666666666666
+  },
+  {
+   "update": 2950,
+   "difficulty": 1.0,
+   "ret": 5.713976473761638,
+   "success": 0.74,
+   "collision": 0.02
+  },
+  {
+   "update": 3000,
+   "difficulty": 1.0,
+   "ret": 4.542223907670101,
+   "success": 0.6966666666666667,
+   "collision": 0.04666666666666667
+  }
+ ],
+ "eval": {
+  "no_safety": {
+   "success": 0.416,
+   "collision": 0.498,
+   "timeout": 0.08600000000000008,
+   "time_s": 16.055288461538463,
+   "efficiency": 0.7924076853022819,
+   "min_clearance_m": 0.006255384887910206,
+   "orbit": 0.064
+  },
+  "safety": {
+   "success": 0.598,
+   "collision": 0.04,
+   "timeout": 0.36200000000000004,
+   "time_s": 18.297993311036787,
+   "efficiency": 0.7355670541170748,
+   "min_clearance_m": 0.13646692994645995,
+   "orbit": 0.152
+  },
+  "arrival_safety": {
+   "success": 0.706,
+   "collision": 0.036,
+   "timeout": 0.25800000000000006,
+   "time_s": 12.746175637393769,
+   "efficiency": 0.5929067428142314,
+   "min_clearance_m": 0.1504169118631883,
+   "orbit": 0.15
+  },
+  "warehouse_safety": {
+   "success": 0.564,
+   "collision": 0.068,
+   "timeout": 0.36800000000000005,
+   "time_s": 14.86985815602837,
+   "efficiency": 0.7885370700069179,
+   "min_clearance_m": 0.11702487103858134,
+   "orbit": 0.102
+  }
+ },
+ "train_safety": true,
+ "reverse_cost": 0.02,
+ "arrival": 0.2,
+ "init": "policy_vxwz2.npz",
+ "scene": {
+  "gap_range": [
+   0.75,
+   1.0
+  ],
+  "near_wall": 0.3,
+  "near_wall_range": [
+   0.4,
+   0.8
+  ],
+  "goal_clear": 0.2,
+  "turn_jerk": 0.1,
+  "warehouse": 0.4
+ },
+ "v2": true,
+ "action_mode": "vxwz",
+ "min_rpm": 40.0,
+ "arc_safety": true,
+ "goal_tol": 0.15
+}

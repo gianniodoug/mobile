@@ -71,9 +71,9 @@ def make_safety(env, arc=False):
 
 def train(updates=4000, n_envs=64, horizon=32, lam=0.9, gamma=0.99, seed=0, out=None, verbose=True,
           realistic=True, init=None, v2=False, action_mode="vxvy", min_rpm=0.0, train_safety=False,
-          arc_safety=False, reverse_cost=0.0, goal_tol=0.2, arrival=0.0):
+          arc_safety=False, reverse_cost=0.0, goal_tol=0.2, arrival=0.0, scene=None):
     env = RealNavEnv(n_envs, seed=seed, realistic=realistic, v2=v2, action_mode=action_mode, min_rpm=min_rpm,
-                     reverse_cost=reverse_cost, goal_tol=goal_tol, arrival=arrival)
+                     reverse_cost=reverse_cost, goal_tol=goal_tol, arrival=arrival, **(scene or {}))
     sf = make_safety(env, arc_safety) if train_safety else None   # learn with the safety filter in the loop
     agent = Agent(env.obs_dim, seed=seed)
     if init:                                    # optional warm start from an existing policy
@@ -143,11 +143,12 @@ def train(updates=4000, n_envs=64, horizon=32, lam=0.9, gamma=0.99, seed=0, out=
 # ------------------------------------------------------------------ evaluation
 
 def evaluate(policy, episodes=500, seed=123, difficulty=1.0, realistic=True, safety=False, v2=False,
-             action_mode="vxvy", min_rpm=0.0, arc_safety=False, reverse_cost=0.0, goal_tol=0.2, arrival=0.0):
+             action_mode="vxvy", min_rpm=0.0, arc_safety=False, reverse_cost=0.0, goal_tol=0.2, arrival=0.0,
+             scene=None):
     """policy: callable obs (N, OBS_DIM) -> action (N, 2). Returns a dict of metrics.
     orbit = timeouts that passed less than 0.4 m from the goal (the robot circles around it)."""
     env = RealNavEnv(episodes, seed=seed, realistic=realistic, v2=v2, action_mode=action_mode, min_rpm=min_rpm,
-                     goal_tol=goal_tol, arrival=arrival)
+                     goal_tol=goal_tol, arrival=arrival, **(scene or {}))
     env.reset(np.arange(episodes), difficulty)
     ok = np.zeros(episodes, dtype=bool); crash = np.zeros(episodes, dtype=bool)
     alive = np.ones(episodes, dtype=bool); steps = np.zeros(episodes)
@@ -331,9 +332,25 @@ def main():
                     help="goal reached below this distance (m); rl_controller.py uses 0.15")
     ap.add_argument("--arrival", type=float, default=0.0,
                     help="v2 training: fraction of episodes that start near the goal, goal to the side")
+    ap.add_argument("--gap", type=float, nargs=2, default=[0.45, 0.7], metavar=("MIN", "MAX"),
+                    help="v2: free width of the narrow passages (m)")
+    ap.add_argument("--near-wall", type=float, default=0.2, help="v2: fraction of goals close to a room wall")
+    ap.add_argument("--near-wall-dist", type=float, nargs=2, default=[0.45, 0.8], metavar=("MIN", "MAX"),
+                    help="v2: distance of those goals from the wall (m)")
+    ap.add_argument("--goal-clear", type=float, default=0.25,
+                    help="start and goal at least robot radius + this from any obstacle (m)")
+    ap.add_argument("--rays", type=int, default=3,
+                    help="simulated LiDAR beams per 15-degree sector (3 = one every 5 degrees, 15 = every 1 degree)")
+    ap.add_argument("--eval-rays", type=int, default=0, help="beams per sector for the evaluation (0 = same as --rays)")
+    ap.add_argument("--warehouse", type=float, default=0.0,
+                    help="v2: fraction of warehouse scenes (shelf rows, aisles, pallets, pillars)")
+    ap.add_argument("--turn-jerk", type=float, default=0.0,
+                    help="reward cost on changes of the rotation command (smoother steering)")
     a = ap.parse_args()
     realistic = not a.ideal
     sim = dict(v2=a.v2, action_mode=a.action, min_rpm=a.min_rpm, arc_safety=a.arc_safety, goal_tol=a.goal_tol)
+    scene = dict(gap_range=tuple(a.gap), near_wall=a.near_wall, near_wall_range=tuple(a.near_wall_dist),
+                 goal_clear=a.goal_clear, turn_jerk=a.turn_jerk, warehouse=a.warehouse, rays_per_sector=a.rays)
 
     if a.cmd == "selftest":
         sys.exit(0 if selftest() else 1)
@@ -341,18 +358,26 @@ def main():
     if a.cmd == "train":
         ag, curve = train(a.updates, a.envs, lam=a.lam, gamma=a.gamma, seed=a.seed, out=a.policy,
                           realistic=realistic, init=a.init or None, train_safety=a.train_safety,
-                          reverse_cost=a.reverse_cost, arrival=a.arrival, **sim)
-        res = {"no_safety": evaluate(deterministic(ag), a.episodes, realistic=realistic, **sim),
-               "safety": evaluate(deterministic(ag), a.episodes, realistic=realistic, safety=True, **sim)}
+                          reverse_cost=a.reverse_cost, arrival=a.arrival, scene=scene, **sim)
+        if a.eval_rays:
+            scene = dict(scene, rays_per_sector=a.eval_rays)
+        res = {"no_safety": evaluate(deterministic(ag), a.episodes, realistic=realistic, scene=scene, **sim),
+               "safety": evaluate(deterministic(ag), a.episodes, realistic=realistic, safety=True, scene=scene,
+                                  **sim)}
         print("evaluation without safety filter:", fmt(res["no_safety"]))
         print("evaluation with    safety filter:", fmt(res["safety"]))
         if a.v2:      # arrival scenes only: does the robot reach a goal close and to the side?
             res["arrival_safety"] = evaluate(deterministic(ag), a.episodes, realistic=realistic, safety=True,
-                                             arrival=1.0, **sim)
+                                             arrival=1.0, scene=scene, **sim)
             print("arrival scenes, safety filter:  ", fmt(res["arrival_safety"]))
+            if a.warehouse > 0:   # warehouse scenes only
+                res["warehouse_safety"] = evaluate(deterministic(ag), a.episodes, realistic=realistic, safety=True,
+                                                   scene=dict(scene, warehouse=1.0), **sim)
+                print("warehouse scenes, safety filter:", fmt(res["warehouse_safety"]))
         save_json(f"train_{os.path.splitext(os.path.basename(a.policy))[0]}.json",
                   dict(lam=a.lam, seed=a.seed, updates=a.updates, realistic=realistic, curve=curve, eval=res,
-                       train_safety=a.train_safety, reverse_cost=a.reverse_cost, arrival=a.arrival, **sim))
+                       train_safety=a.train_safety, reverse_cost=a.reverse_cost, arrival=a.arrival, init=a.init,
+                       scene=scene, **sim))
 
     elif a.cmd == "eval":
         ag = Agent.load(a.policy, rl_policy.OBS_DIM)
