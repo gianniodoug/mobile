@@ -1,18 +1,19 @@
 """Same robot stack as robot_launch.py, but with the RL controller instead of `automatic` (DWA).
 
-    ros2 launch robot robot_rl_launch.py                       # policy_vxwz.npz (January 2027)
+    ros2 launch robot robot_rl_launch.py                       # policy_vxwz3.npz (31 Dec 2026)
+    ros2 launch robot robot_rl_launch.py policy:=policy_vxwz.npz   # the first (vx, wz) policy
     ros2 launch robot robot_rl_launch.py speed_scale:=0.5 lidar_angle_offset_deg:=180.0
     ros2 launch robot robot_rl_launch.py policy:=policy_real.npz   # the December 2026 policy
 
 Arguments (besides the serial ports):
     speed_scale             0..1 (write it with a dot, e.g. 1.0), multiplies the policy commands. 1.0 for
-                            policy_vxwz.npz (trained with the real wheel limits); 0.5 was for the first tests
+                            the (vx, wz) policies (trained with the real wheel limits); 0.5 was for the first tests
     safety                  true/false, safety filter on the commands (keep true on the robot)
     lidar_angle_offset_deg  LiDAR calibration: robot angle = sign * scan angle + offset
     lidar_angle_sign        1.0 or -1.0
     min_rpm                 smallest wheel speed sent (rpm); -1.0 (default) = the value stored in the
-                            policy file (40 for policy_vxwz.npz), 0.0 = off
-    policy                  name of a policy installed with the package (rl/ folder), default policy_vxwz.npz
+                            policy file (40 for the (vx, wz) policies), 0.0 = off
+    policy                  name of a policy installed with the package (rl/ folder), default policy_vxwz3.npz
     policy_path             full path of a trained policy (.npz); overrides `policy`
 """
 from launch import LaunchDescription
@@ -34,7 +35,7 @@ def generate_launch_description():
         DeclareLaunchArgument('policy_path', default_value='', description='policy .npz (empty = installed one)'),
         DeclareLaunchArgument('min_rpm', default_value='-1.0',
                               description='minimum wheel rpm sent, -1.0 = from the policy file, 0.0 = off'),
-        DeclareLaunchArgument('policy', default_value='policy_vxwz.npz',
+        DeclareLaunchArgument('policy', default_value='policy_vxwz3.npz',
                               description='policy installed in share/robot/rl (ignored if policy_path is given)'),
     ]
 

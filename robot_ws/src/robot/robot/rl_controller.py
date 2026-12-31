@@ -27,7 +27,7 @@ Every 0.1 s (same period as in training):
      turning towards are checked too, and with min_rpm the translation is stopped instead of
      creeping at the minimum wheel speed (the same rules as in training, rl_nav_real.make_safety),
   5. mecanum inverse kinematics -> 4 wheel RPM targets, optional min_rpm (motor dead zone).
-min_rpm = -1 (default) takes the value stored in the policy file (40 for policy_vxwz.npz, 0 = off
+min_rpm = -1 (default) takes the value stored in the policy file (40 for the (vx, wz) policies, 0 = off
 for older policies).
 The robot stops if the goal is reached, if the LiDAR or the pose is older than `stale_s`,
 or if auto mode is switched off.
@@ -56,7 +56,7 @@ def _wrap(a):
     return (a + math.pi) % (2.0 * math.pi) - math.pi
 
 
-def _default_policy_path(name="policy_vxwz.npz"):
+def _default_policy_path(name="policy_vxwz3.npz"):
     try:
         from ament_index_python.packages import get_package_share_directory
         return os.path.join(get_package_share_directory("robot"), "rl", name)
